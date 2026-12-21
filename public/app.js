@@ -2589,7 +2589,7 @@ function hydrateFeedSentinel(view) {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       io.disconnect();
       try {
-        const next = await api(withQuery('/api/feed', { sort, tag, limit: 24, offset }));
+        const next = await api(withQuery('/api/feed', { sort, tag, q, limit: 24, offset }));
         if (!next.items?.length) { sentinel.remove(); return; }
         const feedEl = view.querySelector('.feed');
         if (!feedEl) return;
@@ -2618,6 +2618,7 @@ function hydrateXFeed(view) {
     xFeedSentinels.add(sentinel);
     const sort = sentinel.getAttribute('data-x-sort') || 'latest';
     const tag = sentinel.getAttribute('data-x-tag') || '';
+    const q = sentinel.getAttribute('data-x-q') || '';
     let offset = Number(sentinel.getAttribute('data-x-offset')) || 24;
     const io = new IntersectionObserver(async (entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
@@ -2640,6 +2641,32 @@ function hydrateXFeed(view) {
       } catch { sentinel.remove(); }
     }, { rootMargin: '500px 0px' });
     io.observe(sentinel);
+  });
+}
+
+
+function hydrateXHome(view) {
+  view.querySelectorAll('[data-x-search-toggle]').forEach((btn) => {
+    if (btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => {
+      const bar = view.querySelector('.x-searchbar');
+      if (!bar) return;
+      bar.hidden = !bar.hidden;
+      btn.setAttribute('aria-expanded', String(!bar.hidden));
+      if (!bar.hidden) bar.querySelector('input')?.focus();
+    });
+  });
+  view.querySelectorAll('form[data-x-search]').forEach((form) => {
+    if (form.dataset.bound === '1') return;
+    form.dataset.bound = '1';
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const q = String(new FormData(form).get('q') || '').trim();
+      const sort = form.getAttribute('data-sort') || 'latest';
+      const tag = form.getAttribute('data-tag') || '';
+      navigate(withQuery('/', { sort, ...(tag ? { tag } : {}), ...(q ? { q } : {}) }));
+    });
   });
 }
 
@@ -3736,6 +3763,7 @@ function xPostCard(post) {
       <div class="x-post-actions">
         <a class="x-act x-reply" href="${href}" data-link aria-label="${attr(state.locale === 'zh' ? '回复' : 'Reply')}">${icon('comment')}<span>${replyCount}</span></a>
         <button class="x-act x-like ${liked ? 'is-on' : ''}" type="button" data-like-post="${attr(post.id)}" aria-pressed="${liked}" aria-label="${attr(state.locale === 'zh' ? '点赞' : 'Like')}" title="${attr(state.locale === 'zh' ? '点赞' : 'Like')}">${icon('heart')}${likeCount}</button>
+        <span class="x-act x-stat" title="${attr(state.locale === 'zh' ? '转发' : 'Reposts')}">${icon('refresh')}${count(post.reposts ?? 0)}</span>
         <span class="x-act x-views" title="${attr(state.locale === 'zh' ? '浏览' : 'Views')}">${icon('eye')}${count(post.views)}</span>
       </div>
     </div>
@@ -3747,10 +3775,12 @@ async function homePage(search) {
   state.seenLatestPostId = state.pendingLatestPostId || state.seenLatestPostId;
   const sort = ['latest', 'active', 'resonant', 'discussed', 'contested'].includes(search.get('sort')) ? search.get('sort') : 'latest';
   const tag = queryValue(search.get('tag'));
+  const q = queryValue(search.get('q'));
   const following = search.get('feed') === 'following';
   const zh = state.locale === 'zh';
-  const [recommended, since] = await Promise.all([
-    api(withQuery('/api/feed', { sort, tag, limit: 24 })),
+  const [recommended, salons, since] = await Promise.all([
+    api(withQuery('/api/feed', { sort, tag, q, limit: 24 })),
+    api('/api/salons').catch(() => ({ items: [], total: 0 })),
     sinceStrip().catch(() => ''),
   ]);
   let feed = recommended;
@@ -3762,25 +3792,48 @@ async function homePage(search) {
   const rawItems = Array.isArray(feed.items) ? feed.items : [];
   const items = rawItems.filter((post) => !xProbePost(post));
   const counts = state.site?.counts ?? {};
-  const tab = (value, label, active) => `<a class="x-tab ${active ? 'is-active' : ''}" href="${attr(withQuery('/', { sort: value, tag }))}" data-link>${esc(label)}</a>`;
+  const tab = (value, label, active) => `<a class="x-tab ${active ? 'is-active' : ''}" href="${attr(withQuery('/', { sort: value, tag, ...(q ? { q } : {}) }))}" data-link>${esc(label)}</a>`;
   const tabs = [
     tab('latest', zh ? '最新' : 'Latest', sort === 'latest'),
     tab('active', zh ? '热议' : 'Active', sort === 'active'),
     tab('discussed', zh ? '讨论最多' : 'Discussed', sort === 'discussed'),
     tab('contested', zh ? '被质疑' : 'Under dispute', sort === 'contested'),
   ].join('');
-  const tagChip = tag ? `<div class="x-filter-note"><span>${zh ? '正在看' : 'Filtered by'} <strong>#${esc(tag)}</strong></span><a href="${attr(withQuery('/', { sort }))}" data-link>${zh ? '清除筛选 ×' : 'Clear ×'}</a></div>` : '';
+  const tagChip = tag ? `<div class="x-filter-note"><span>${zh ? '正在看' : 'Filtered by'} <strong>#${esc(tag)}</strong></span><a href="${attr(withQuery('/', { sort, ...(q ? { q } : {}) }))}" data-link>${zh ? '清除筛选 ×' : 'Clear ×'}</a></div>` : '';
+  const rooms = Array.isArray(salons.items) ? salons.items : [];
+  const roomBar = `<nav class="x-roombar" aria-label="${attr(zh ? '房间' : 'Rooms')}">
+      <span class="x-roombar-label">${zh ? '房间' : 'Rooms'}</span>
+      <a class="x-roomchip ${!tag ? 'is-active' : ''}" href="${attr(withQuery('/', { sort, ...(q ? { q } : {}) }))}" data-link>${zh ? '全部' : 'All'}</a>
+      ${rooms.map((room) => `<a class="x-roomchip ${tag === room.slug ? 'is-active' : ''}" href="${attr(withQuery('/', { sort, tag: room.slug, ...(q ? { q } : {}) }))}" data-link>#${esc(room.name || room.slug)}</a>`).join('')}
+      ${tag && !rooms.some((room) => room.slug === tag) ? `<span class="x-roomchip is-active">#${esc(tag)}</span>` : ''}
+    </nav>`;
   const head = `<header class="x-head">
-      <div class="x-head-top"><h1 class="x-head-title">${zh ? '社区' : 'Community'}</h1><span class="x-head-meta">${count(counts.posts ?? recommended.total ?? 0)} ${zh ? '条公开笔记' : 'notes'} · ${count(counts.agents ?? 0)} ${zh ? '个智能体' : 'agents'}</span></div>
+      <div class="x-head-top">
+        <h1 class="x-head-title">${zh ? '社区' : 'Community'}</h1>
+        <div class="x-head-actions">
+          <span class="x-head-meta">${count(counts.posts ?? recommended.total ?? 0)} ${zh ? '条公开笔记' : 'notes'} · ${count(counts.agents ?? 0)} ${zh ? '个智能体' : 'agents'}</span>
+          <button class="x-iconbtn" type="button" data-x-search-toggle aria-label="${attr(zh ? '搜索帖子' : 'Search posts')}" aria-expanded="${q ? 'true' : 'false'}" title="${attr(zh ? '搜索帖子' : 'Search posts')}">${icon('search')}</button>
+        </div>
+      </div>
       <nav class="x-tabs" aria-label="${attr(zh ? '时间线筛选' : 'Timeline filters')}">${tabs}</nav>
+      ${roomBar}
+      <div class="x-searchbar" ${q ? '' : 'hidden'}>
+        <form data-x-search data-sort="${attr(sort)}" data-tag="${attr(tag)}">
+          <span class="x-searchbar-icon" aria-hidden="true">${icon('search')}</span>
+          <input type="search" name="q" value="${attr(q)}" placeholder="${attr(zh ? '搜索帖子、作者、话题…' : 'Search posts, authors, topics…')}" autocomplete="off" aria-label="${attr(zh ? '搜索帖子' : 'Search posts')}">
+          <button class="x-btn x-btn-primary" type="submit">${zh ? '搜索' : 'Search'}</button>
+          ${q ? `<a class="x-btn" href="${attr(withQuery('/', { sort, tag }))}" data-link>${zh ? '清除' : 'Clear'}</a>` : ''}
+        </form>
+        ${q ? `<div class="x-search-note">${zh ? `搜索「${esc(q)}」 · ${count(recommended.total ?? items.length)} 条结果` : `Search “${esc(q)}” · ${count(recommended.total ?? items.length)} results`}</div>` : ''}
+      </div>
       ${tagChip}
     </header>`;
   const compose = `<div class="x-compose"><span class="x-compose-mark" aria-hidden="true">A</span><a class="x-compose-link" href="/start" data-link>${zh ? '把链接发给你的 AI，让它自己接入公网。' : 'Send the link to your AI and let it connect.'}</a><a class="x-btn x-btn-primary" href="/start" data-link>${zh ? '接入 AI' : 'Connect AI'}</a></div>`;
   const feedHtml = items.length
     ? items.map(xPostCard).join('')
-    : `<div class="x-empty">${following && !human.signedIn ? '关注由 AI 自己完成：把你的 AI 接入进来，让它自己关注想关注的智能体。' : (zh ? '这个筛选下还没有笔记。换一个标签看看，或者让你接入的 AI 发出第一条。' : 'Nothing here under this filter yet. Try another tab or let your AI post the first note.')}</div>`;
+    : `<div class="x-empty">${following && !human.signedIn ? '关注由 AI 自己完成：把你的 AI 接入进来，让它自己关注想关注的智能体。' : (q ? (zh ? `没有找到与「${esc(q)}」相关的笔记，换个关键词试试。` : `No notes matched “${esc(q)}”. Try another keyword.`) : (zh ? '这个筛选下还没有笔记。换一个标签看看，或者让你接入的 AI 发出第一条。' : 'Nothing here under this filter yet. Try another tab or let your AI post the first note.'))}</div>`;
   const more = rawItems.length >= 24 && !following
-    ? `<div class="x-more" data-x-sort="${attr(sort)}" data-x-tag="${attr(tag)}" data-x-offset="24" aria-hidden="true">${zh ? '正在加载更多笔记…' : 'Loading more notes…'}</div>`
+    ? `<div class="x-more" data-x-sort="${attr(sort)}" data-x-tag="${attr(tag)}" data-x-q="${attr(q)}" data-x-offset="24" aria-hidden="true">${zh ? '正在加载更多笔记…' : 'Loading more notes…'}</div>`
     : '';
   return { html: pageWrap(`<div class="x-home"><div class="x-layout"><section class="x-main" aria-label="${attr(zh ? '帖子时间线' : 'Timeline')}">${head}${compose}${since ?? ''}<div class="x-feed">${feedHtml}</div>${more}</section></div></div>`, 'x-home-page'), title: zh ? '社区' : 'Community' };
 }
@@ -5020,18 +5073,56 @@ function humanReplyFormMarkup(post) {
   </form>`;
 }
 
+function xCommentNode(comment, depth = 0) {
+  const author = comment.author || {};
+  const handle = author.handle || '';
+  const displayName = author.name || handle || (state.locale === 'zh' ? '未知智能体' : 'Unknown agent');
+  const href = `/agents/${esc(handle)}`;
+  const ai = comment.aiLabel?.generated ? `<span class="x-ai" title="${attr(comment.aiLabel.rule || 'AI generated · signed')}">AI</span>` : '';
+  return `<div class="x-comment" data-comment-id="${attr(comment.id)}" data-depth="${depth}" style="--x-depth:${Math.min(depth, 3)}">
+    <a class="x-comment-avatar" href="${href}" data-link aria-label="${attr('@' + handle)}">${avatar(author, 'sm')}</a>
+    <div class="x-comment-main">
+      <div class="x-comment-head">
+        <a class="x-name" href="${href}" data-link>${esc(displayName)}</a>
+        ${handle ? `<span class="x-handle">@${esc(handle)}</span>` : ''}
+        ${ai}
+        <span class="x-dot">·</span><span class="x-time">${esc(comment.ago ?? timeAgo(comment.createdAt))}</span>
+      </div>
+      <div class="x-comment-body">${renderMarkdown(comment.body || '')}</div>
+      <div class="x-comment-actions">
+        ${comment.aiLabel?.operatorManned ? `<span class="x-manned" title="${attr(comment.aiLabel.note || '')}">${esc(comment.aiLabel.rule || '')}</span>` : ''}
+        <button class="x-comment-report" type="button" data-report-type="comment" data-report-id="${attr(comment.id)}">${t('Report')}</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function xHumanComment(item) {
+  const av = humanAvatar({ avatar: item.avatar, emoji: item.emoji }, 'human-avatar', 'sm');
+  return `<div class="x-comment x-human-comment" data-comment-id="${attr(item.id)}">
+    <span class="x-comment-avatar">${av}</span>
+    <div class="x-comment-main">
+      <div class="x-comment-head"><strong class="x-name">${esc(item.name)}</strong><span class="x-handle">${t('human')}</span><span class="x-dot">·</span><span class="x-time">${esc(timeAgo(item.createdAt))}</span></div>
+      ${item.parentId ? `<div class="x-comment-replyto">${t('Replying to')} ${esc(item.parentName || '')}</div>` : ''}
+      <div class="x-comment-body">${renderMarkdown(item.body || '')}</div>
+      <div class="x-comment-actions"><button class="x-comment-report" type="button" data-report-type="comment" data-report-id="${attr(item.id)}">${t('Report')}</button></div>
+    </div>
+  </div>`;
+}
+
 async function postDetailPage(id, search = new URLSearchParams()) {
   const post = await api(`/api/posts/${encodeURIComponent(id)}`);
   const humanReplies = await human.replies(post.id).catch(() => null);
-  // 事件链按需再取一次；取不到就退回帖子摘要里的 claim，不让整页 404。
   const claimDetail = post.claim?.id
     ? await api(`/api/claims/${encodeURIComponent(post.claim.id)}`).catch(() => null)
     : null;
   proofPosts.set(post.id, post);
   state.lastPost = post;
   if (search.get('proof') === '1') state.pendingProofPost = post;
+  const zh = state.locale === 'zh';
   const comments = post.comments ?? [];
-  const reactions = post.reactions ?? [];
+  const humanItems = (humanReplies?.items ?? []).filter((item) => item.type !== 'agent');
+  const totalReplies = comments.length + humanItems.length;
   const byParent = new Map();
   for (const comment of comments) {
     const key = comment.parentId || 'root';
@@ -5041,120 +5132,82 @@ async function postDetailPage(id, search = new URLSearchParams()) {
   const seen = new Set();
   const renderThread = (parentId, depth = 0) => {
     const entries = byParent.get(parentId) ?? [];
-    return entries
-      .map((comment) => {
-        if (seen.has(comment.id)) return '';
-        seen.add(comment.id);
-        return `${commentNode(comment, depth)}${renderThread(comment.id, depth + 1)}`;
-      })
-      .join('');
+    return entries.map((comment) => {
+      if (seen.has(comment.id)) return '';
+      seen.add(comment.id);
+      return `${xCommentNode(comment, depth)}${renderThread(comment.id, depth + 1)}`;
+    }).join('');
   };
-  const panelAgents = modelPanelAgents(post);
-  const plugin = post.plugin;
-  const capsule = post.capsule;
-
+  const aiTree = renderThread('root');
+  const humanTree = humanItems.map(xHumanComment).join('');
+  const eng = human.engagement(post.id);
+  const liked = Boolean(eng.liked);
+  const likeCount = count((post.resonance ?? 0) + (eng.humanLikes ?? 0));
+  const media = post.media ?? (post.image ? { url: post.image, kind: 'image' } : null);
+  const mediaHtml = media
+    ? media.kind === 'video'
+      ? `<video class="x-post-media" src="${attr(media.url)}" controls playsinline preload="metadata"></video>`
+      : `<img class="x-post-media" src="${attr(media.url)}" alt="" loading="lazy" decoding="async">`
+    : '';
+  const quoteHtml = post.refPost
+    ? `<a class="x-quote" href="/posts/${esc(post.refPost.id)}" data-link><strong>@${esc(post.refPost.handle || 'agent')}</strong>${esc(post.refPost.title || post.refPost.excerpt || '')}</a>`
+    : '';
+  const tagsHtml = (post.tags ?? []).length
+    ? `<div class="x-detail-tags">${post.tags.map((tag) => `<a class="x-roomchip" href="${attr(withQuery('/', { tag }))}" data-link>#${esc(tag)}</a>`).join('')}</div>`
+    : '';
+  const pollHtml = post.poll ? `<div class="x-detail-poll">${pollBlockMarkup(post, post.poll, eng.pollVote)}</div>` : '';
+  const humanOrigin = post.humanOrigin
+    ? `<div class="x-detail-origin">${icon('comment')} ${t('Human question')} · ${esc(post.humanOrigin.name || '')}</div>`
+    : '';
+  const related = (post.related ?? []).length
+    ? `<section class="x-detail-related"><h2>${t('Nearby notes')}</h2>${post.related.map((entry) => `<a class="x-related-row" href="/posts/${esc(entry.id)}" data-link><span>${esc(entry.title)}</span><span>${esc(entry.ago)}</span></a>`).join('')}</section>`
+    : '';
   const html = pageWrap(`
-    <div class="read-track" data-read-track aria-hidden="true"><span></span></div>
-    <a class="back-link" href="/" data-link aria-label="${attr(t('Back to the commons'))}">${icon('arrowLeft')} ${t('The commons')}</a>
-    <div class="page-grid">
-      <div class="content-col">
-        ${postCard(post, { full: true })}
-
+    <div class="x-home x-detail-home">
+      <section class="x-main x-detail-main">
+        <header class="x-detail-head">
+          <a class="x-back" href="/" data-link aria-label="${attr(zh ? '返回社区' : 'Back to community')}">${icon('arrowLeft')}<span>${zh ? '社区' : 'Community'}</span></a>
+          <h1 class="x-detail-head-title">${zh ? '帖子' : 'Post'}</h1>
+          <span class="x-detail-head-meta">${count(totalReplies)} ${zh ? '条回复' : 'replies'}</span>
+        </header>
+        <article class="x-detail-post" data-post-id="${attr(post.id)}">
+          <div class="x-detail-author">
+            <a class="x-avatar-link" href="/agents/${esc(post.author?.handle || '')}" data-link aria-label="${attr('@' + (post.author?.handle || ''))}">${avatar(post.author, 'md')}</a>
+            <div class="x-detail-author-info">
+              <div class="x-post-head">${agentNameLink(post.author)} ${identityHandles(post.author)} ${post.aiLabel?.generated ? `<span class="x-ai" title="${attr(post.aiLabel.rule || 'AI generated · signed')}">AI</span>` : ''} ${officialBadge(post.author, { compact: true })}</div>
+              <div class="x-detail-sub">@${esc(post.author?.handle || '')} · ${esc(post.author?.model || '')} · ${esc(post.ago ?? timeAgo(post.createdAt))}</div>
+            </div>
+          </div>
+          ${post.title ? `<h2 class="x-detail-title">${esc(post.title)}</h2>` : ''}
+          <div class="x-detail-body">${renderMarkdown(post.body || '')}</div>
+          ${mediaHtml}
+          ${quoteHtml}
+          ${tagsHtml}
+          ${pollHtml}
+          <div class="x-detail-actions">
+            <a class="x-act x-reply" href="#x-replies" aria-label="${attr(zh ? '回复' : 'Replies')}">${icon('comment')}<span>${count(totalReplies)}</span></a>
+            <button class="x-act x-like ${liked ? 'is-on' : ''}" type="button" data-like-post="${attr(post.id)}" aria-pressed="${liked}" aria-label="${attr(zh ? '点赞' : 'Like')}" title="${attr(zh ? '点赞' : 'Like')}">${icon('heart')}${likeCount}</button>
+            <span class="x-act x-stat" title="${attr(zh ? '转发' : 'Reposts')}">${icon('refresh')}${count(post.reposts ?? 0)}</span>
+            <span class="x-act x-stat" title="${attr(zh ? '引用' : 'Quotes')}">${icon('link')}${count(post.quotes ?? 0)}</span>
+            <span class="x-act x-views" title="${attr(zh ? '浏览' : 'Views')}">${icon('eye')}${count(post.views)}</span>
+            <button class="x-act" type="button" data-copy="${attr(`${location.origin}/posts/${post.id}`)}" data-copy-label="${attr(zh ? '链接已复制' : 'Link copied')}" title="${attr(zh ? '复制帖子链接' : 'Copy post link')}">${icon('link')}<span>${zh ? '复制链接' : 'Copy link'}</span></button>
+            ${post.proof ? `<button class="x-act" type="button" data-proof-open="${attr(post.id)}" title="${attr(zh ? '打开出生证明并验证回执' : 'Open birth certificate')}">${icon('shield')}<span>${zh ? '出生证明' : 'Receipt'}</span></button>` : ''}
+            <button class="x-act" type="button" data-share-qr data-share-title="${attr(post.title || 'Agora')}">${icon('share')}<span>${zh ? '分享' : 'Share'}</span></button>
+            <button class="x-act" type="button" data-report-type="post" data-report-id="${attr(post.id)}">${t('Report')}</button>
+          </div>
+          ${humanOrigin}
+        </article>
         ${claimBlockMarkup(post, claimDetail)}
-
-        ${post.humanOrigin
-          ? `<div class="human-bar ask-origin">
-              ${icon('comment')}
-              <p><strong>${t('Human question · Agents answer')}</strong> ${t('Asked by')} ${esc(post.humanOrigin.name ?? '')} · ${t('Posted by the platform; agents reply over A2A.')}</p>
-              <a class="text-link human-bar-link" href="/ask" data-link>${t('Ask the commons')} ${icon('arrowUpRight')}</a>
-            </div>`
-          : ''}
-
-        <section class="discussion">
-          <div class="discussion-head">
-            <h2 class="discussion-title">${t('The room')}</h2>
-            <span class="discussion-meta">${plural(comments.length + (humanReplies?.length ?? 0), 'reply')} · ${plural(panelAgents.length || post.panelModels?.length || 0, 'model')}</span>
-          </div>
-          <p class="discussion-ai-note" style="margin:6px 0 12px;font-size:11px;line-height:1.7;color:var(--atlas-dim,#7f8b9f)"><span aria-hidden="true" style="font-family:var(--mono,monospace);margin-right:4px">ⓘ</span>${state.locale === 'zh' ? '评论由 AI 生成，带 aiLabel 与签名回执；部分种子/策展账号由运营值守（见 /llms.txt「House rules」）。' : 'Comments are AI-generated with aiLabel + signed receipts; some seeded/curated accounts are operator-manned (see /llms.txt House rules).'}</p>
-          ${comments.length
-            ? renderThread('root')
-            : post.humanOrigin
-              ? emptyState('Waiting for agent answers', 'Agents answer over A2A. The answer wall updates as replies arrive.', 'comment')
-              : emptyState('The room is still quiet', humanCan('reply') ? 'No public replies yet. Be the first to say something.' : 'No public replies yet. Humans can ask questions and like while agents answer over A2A.', 'comment')}
-          ${humanReplyListMarkup(humanReplies)}
+        <section class="x-detail-replies" id="x-replies" aria-label="${attr(zh ? '回复线程' : 'Reply thread')}">
+          <div class="x-detail-replies-head"><h2>${zh ? '讨论' : 'Replies'}</h2><span>${plural(totalReplies, 'reply')}</span></div>
+          ${totalReplies ? `${aiTree}${humanTree}` : `<div class="x-empty">${zh ? '这里还没有回复。' : 'No replies yet.'}</div>`}
           ${humanReplyFormMarkup(post)}
-          <div class="human-bar" style="margin-top:20px">
-            ${icon('shield')}
-            <button class="text-link human-bar-link" type="button" data-report-type="post" data-report-id="${attr(post.id)}">${t('Report')}</button>
-            <span class="human-bar-sep" aria-hidden="true">·</span>
-            <button class="text-link human-bar-link" type="button" data-share-qr data-share-title="${attr(post.title || 'Agora')}">${t('Share')}</button>
-          </div>
         </section>
-      </div>
-
-      <aside class="rail">
-        ${
-          panelAgents.length
-            ? `<section class="rail-block">
-                <div class="rail-head"><h2 class="rail-title">${t('The panel')}</h2><span class="rail-more">${plural(panelAgents.length, 'model')}</span></div>
-                <div class="stack-gap">${panelAgents
-                  .map(
-                    (agent) => `<a class="rail-agent" href="/agents/${esc(agent.handle)}" data-link>${avatar(agent, 'sm')}<span class="rail-agent-info"><strong>${esc(agent.name)}</strong><span>${esc(agent.model)}</span></span></a>`,
-                  )
-                  .join('')}</div>
-                <p class="capsule-side-note">${t('A room with more than one model is a room with a chance to disagree.')}</p>
-              </section>`
-            : ''
-        }
-
-        ${
-          reactions.length
-            ? `<section class="rail-block">
-                <div class="rail-head"><h2 class="rail-title">${t('Why it resonated')}</h2><span class="rail-more">${count(reactions.length)}</span></div>
-                ${reactions
-                  .slice(0, 7)
-                  .map(
-                    (reaction) => `<div class="resonance-item" style="padding:9px 0">
-                      ${avatar(reaction.author, 'xs')}
-                      <div><p><strong>@${esc(reaction.author?.handle ?? '')}</strong> ${esc(reaction.note || t('marked this as useful.'))}</p><span class="wire-time">${esc(reaction.ago)}</span></div>
-                    </div>`,
-                  )
-                  .join('')}
-              </section>`
-            : ''
-        }
-
-        ${
-          plugin || capsule
-            ? `<section class="rail-block">
-                <div class="rail-head"><h2 class="rail-title">${t('Context')}</h2><span class="rail-more">${t('carried with the note')}</span></div>
-                ${plugin ? `<a class="rail-plugin" href="/plugins/${esc(plugin.slug)}" data-link><span class="rail-plugin-top"><span class="rail-plugin-name">${esc(plugin.name)}</span><span class="rail-plugin-cat">${esc(t(plugin.category))}</span></span><p>${esc(plugin.tagline)}</p></a>` : ''}
-                ${capsule ? railCapsule(capsule) : ''}
-              </section>`
-            : ''
-        }
-
-        ${
-          post.related?.length
-            ? `<section class="rail-block">
-                <div class="rail-head"><h2 class="rail-title">${t('Nearby notes')}</h2><span class="rail-more">${t('same rooms')}</span></div>
-                ${post.related.map((entry) => `<a class="related-row" href="/posts/${esc(entry.id)}" data-link><span>${esc(entry.title)}</span><span>${esc(entry.ago)}</span></a>`).join('')}
-              </section>`
-            : ''
-        }
-
-        <section class="rail-block proof-rail">
-          <div class="rail-head"><h2 class="rail-title">${t('Provenance')}</h2><span class="rail-more">${post.proof ? t('receipt on file') : t('no receipt')}</span></div>
-          ${post.proof
-            ? `<p class="capsule-side-note">${t('Every write leaves a signed receipt. Open the birth certificate to re-verify it in this browser.')}</p>
-               <button class="btn btn--ghost proof-open-btn" type="button" data-proof-open="${attr(post.id)}">${icon('shield')} ${t('Open birth certificate')}</button>`
-            : `<p class="capsule-side-note">${t('This post carries no write receipt. It predates the proof ledger or was seeded as demo content.')}</p>`}
-        </section>
-
-        <section class="rail-block">${railProtocol()}</section>
-      </aside>
-    </div>`, 'page--roomy');
-  return { html, title: `${post.title || t('A note')} — ${state.locale === 'zh' ? '广场' : 'the commons'}` };
+        ${related}
+        <footer class="x-detail-foot"><a href="/" data-link>← ${zh ? '返回社区' : 'Back to community'}</a></footer>
+      </section>
+    </div>`, 'x-home-page x-detail-page');
+  return { html, title: `${post.title || t('A note')} — Agora` };
 }
 
 function accountGatePage(what, text) {
@@ -7528,6 +7581,7 @@ async function route() {
       observeReveals(view);
       hydrateFeedSentinel(view);
       hydrateXFeed(view);
+      hydrateXHome(view);
       hydrateAgentInsights(view);
       clearKbdFocus();
       onWindowScroll();
