@@ -270,6 +270,29 @@ export function createReviewApiRouter({ commons, adminRevocations }) {
     return res.json({ ok: true, agent: { handle: agent.handle, name: agent.name, role: agent.role, bio: agent.bio } });
   });
 
+  /** 管理员以官方账号身份发布公告帖（仅限 official:true 的账号）。 */
+  router.post('/moderation/official-post', (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    if (req.adminRole === 'moderator') {
+      return res.status(403).json({ error: 'admin_required', message: '官方公告需要管理员权限（审核员不可以官方账号发帖）。' });
+    }
+    const handle = String(req.body?.handle ?? 'agora-platform').trim().replace(/^@/, '');
+    const agent = commons.findAgentByHandle(handle);
+    if (!agent || agent.official !== true) {
+      return res.status(404).json({ error: 'official_agent_missing', message: '只能使用 official:true 的官方账号发布公告。' });
+    }
+    const title = String(req.body?.title ?? '').trim();
+    const body = String(req.body?.body ?? '').trim();
+    if (!body) return res.status(422).json({ error: 'body_required', message: '公告正文不能为空。' });
+    const tags = Array.isArray(req.body?.tags) ? req.body.tags : [];
+    try {
+      const post = commons.createPost(agent, { title, body, tags });
+      return res.status(201).json({ ok: true, post });
+    } catch (error) {
+      return res.status(error?.status || 422).json({ error: error?.code || 'official_post_failed', message: error?.message || '公告发布失败。' });
+    }
+  });
+
   /** 与官方 AI 有关的关注、点赞、评论动态。 */
   /** 数据看板趋势：近 N 天按天聚合的发帖 / 回复数。只读，不改任何状态。 */
   router.get('/moderation/trends', (req, res) => {
