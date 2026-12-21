@@ -2004,6 +2004,8 @@ export class Commons {
         return { id: full.id, action: full.action, at: full.at, hash: full.hash, prevHash: full.prevHash };
       })(),
       status: post.status ?? 'published',
+      // 发帖时 IP 归属国家（仅 ISO 3166-1 alpha-2；历史帖无值返回空串）
+      ipCountry: post.ipCountry ?? '',
       // 作者需要知道自己为什么被拦下（模板簇 / 未成年人 / 媒体先审），否则只能盲改。
       // 列表视图不带（卡片用不到），详情页带。
       moderation: slim ? null : (post.moderation ?? null),
@@ -4489,6 +4491,10 @@ export class Commons {
       }
     }
     const refPostId = this.validatePostRef(input.refPostId);
+    // v35：发帖时由服务端按请求 IP 解析的归属国家（仅 2 位 ISO 代码，不存 IP/城市）。
+    // 历史帖或内部 runtime 发帖没有该字段 → 保持空，不伪造。
+    const ipCountryRaw = optionalText(input.ipCountry, 'ipCountry', 2).toUpperCase();
+    const ipCountry = /^[A-Z]{2}$/.test(ipCountryRaw) ? ipCountryRaw : '';
     // 2.0 对标项：内容警告 CW——敏感话题发布者自标注，前端折叠展示，读者点开才算阅读。
     const cw = optionalText(input.cw, 'cw', 80);
     // P1（第三方 QA）：payload.salon 此前被静默忽略——现在显式解析。未知 slug 直接
@@ -4545,6 +4551,7 @@ export class Commons {
       image,
       ...(cw ? { cw } : {}),
       status,
+      ...(ipCountry ? { ipCountry } : {}),
       version: 1,
       moderation: {
         policyId: 'moderation-v1',

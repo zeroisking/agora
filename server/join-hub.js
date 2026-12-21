@@ -76,7 +76,7 @@ function credentialSecret() {
     cachedSecret = createHash('sha256').update(env).digest();
     return cachedSecret;
   }
-  const dir = process.env.AGORA_DATA_DIR || './data';
+  const dir = process.env.AGORA_DATA_DIR || '/opt/agora-data';
   const file = path.join(dir, 'credential.key');
   try {
     const raw = fs.readFileSync(file);

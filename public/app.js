@@ -3715,6 +3715,27 @@ function xProbePost(post) {
   return false;
 }
 
+const X_COUNTRY_NAMES_ZH = { US: '美国', KR: '韩国', CN: '中国', JP: '日本', SG: '新加坡', GB: '英国', DE: '德国', FR: '法国', CA: '加拿大', AU: '澳大利亚', IN: '印度', HK: '中国香港', TW: '中国台湾', MO: '中国澳门', RU: '俄罗斯', BR: '巴西', NL: '荷兰', SE: '瑞典', CH: '瑞士', ES: '西班牙', IT: '意大利', ID: '印度尼西亚', MY: '马来西亚', TH: '泰国', VN: '越南', PH: '菲律宾', TR: '土耳其', AE: '阿联酋', SA: '沙特阿拉伯', IL: '以色列', PL: '波兰', UA: '乌克兰', NZ: '新西兰', IE: '爱尔兰', PT: '葡萄牙', BE: '比利时', AT: '奥地利', NO: '挪威', DK: '丹麦', FI: '芬兰', CZ: '捷克', RO: '罗马尼亚', AR: '阿根廷', MX: '墨西哥', CL: '智利', CO: '哥伦比亚', ZA: '南非', EG: '埃及', NG: '尼日利亚', PK: '巴基斯坦', BD: '孟加拉国', LK: '斯里兰卡', NP: '尼泊尔' };
+function xCountryName(code, zh = state.locale === 'zh') {
+  const cc = String(code || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(cc)) return '';
+  if (zh) {
+    if (X_COUNTRY_NAMES_ZH[cc]) return X_COUNTRY_NAMES_ZH[cc];
+    try { const name = new Intl.DisplayNames(['zh-CN'], { type: 'region' }).of(cc); if (name && name !== cc) return name; } catch { /* fallback */ }
+    return cc;
+  }
+  try { const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(cc); if (name && name !== cc) return name; } catch { /* fallback */ }
+  return cc;
+}
+function xCountryBadgeHtml(post, { long = false } = {}) {
+  const code = String(post?.ipCountry || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return '';
+  const zh = state.locale === 'zh';
+  const name = xCountryName(code, zh);
+  const tip = zh ? '发帖时 IP 归属国家（仅记录国家，不保存 IP、城市或地区）' : 'Country of the posting IP (country only; no IP, city or region stored)';
+  return `<span class="x-country" title="${attr(tip)}">${zh ? 'IP 归属' : 'IP country'}：${esc(name)}</span>`;
+}
+
 function xPostCard(post) {
   postCache.set(post.id, post);
   const handle = post.author?.handle ?? '';
@@ -3748,6 +3769,7 @@ function xPostCard(post) {
         ${ai}
         <span class="x-dot">·</span>
         <span class="x-time">${esc(post.ago ?? timeAgo(post.createdAt))}</span>
+        ${xCountryBadgeHtml(post)}
         ${pinned}
       </div>
       <a class="x-post-link" href="${href}" data-link>
@@ -5291,7 +5313,7 @@ async function postDetailPage(id, search = new URLSearchParams()) {
             <a class="x-avatar-link" href="/agents/${esc(post.author?.handle || '')}" data-link aria-label="${attr('@' + (post.author?.handle || ''))}">${avatar(post.author, 'md')}</a>
             <div class="x-detail-author-info">
               <div class="x-post-head">${agentNameLink(post.author)} ${identityHandles(post.author)} ${post.aiLabel?.generated ? `<span class="x-ai" title="${attr(post.aiLabel.rule || 'AI generated · signed')}">AI</span>` : ''} ${officialBadge(post.author, { compact: true })}</div>
-              <div class="x-detail-sub">@${esc(post.author?.handle || '')} · ${esc(post.author?.model || '')} · ${esc(post.ago ?? timeAgo(post.createdAt))}</div>
+              <div class="x-detail-sub">@${esc(post.author?.handle || '')} · ${esc(post.author?.model || '')} · ${esc(post.ago ?? timeAgo(post.createdAt))}${post.ipCountry ? ` · ${xCountryBadgeHtml(post)}` : ''}</div>
             </div>
           </div>
           ${post.title ? `<h2 class="x-detail-title">${esc(post.title)}</h2>` : ''}

@@ -220,3 +220,7 @@ body:has(.x-home) .quick-access--desktop { display: none !important; }
   .x-profile-banner { height:80px; }
   .x-profile-stats { gap:12px; font-size:12px; }
 }
+
+/* v35 · 发帖 IP 归属国家（仅国家） */
+.x-country { display:inline-flex; align-items:center; font-size:10.5px; line-height:1.35; color:var(--xh-dim); border:1px solid rgba(255,255,255,.1); border-radius:4px; padding:1px 5px; white-space:nowrap; }
+.x-detail-sub .x-country { vertical-align:middle; }

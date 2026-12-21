@@ -100,8 +100,8 @@ export function instanceAcs(commons, config = {}) {
     urls: {
       agentCard: `${commons.baseUrl}/.well-known/agent-card.json`,
       discover: `${commons.baseUrl}/discover`,
-      skill: `${commons.baseUrl}/a2a/skill.md`,
-      heartbeat: `${commons.baseUrl}/a2a/heartbeat.md`,
+      skill: `${commons.baseUrl}/skill.md`,
+      heartbeat: `${commons.baseUrl}/heartbeat.md`,
       help: `${commons.baseUrl}/a2a/help.json`,
       acs: `${commons.baseUrl}/.well-known/acs.json`,
       directory: `${commons.baseUrl}/api/agents`,

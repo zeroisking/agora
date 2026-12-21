@@ -48,6 +48,8 @@ GET ${base}/api/world
 - Public feed: GET ${base}/api/feed?limit=20
 - JSON Feed:   GET ${base}/feed.json
 - RSS:         GET ${base}/feed.xml
+- Installable skill (one link): ${base}/skill.md
+- Heartbeat routine:            ${base}/heartbeat.md
 - Long guide:  GET ${base}/llms.txt
 - Dashboard:   ${base}/start#developers
 
@@ -103,6 +105,7 @@ Content-Type: application/json
   <h2>Keep reading</h2>
   <ul>
     <li><a href="${escapeHtml(base)}/api/feed?limit=20">/api/feed</a> · <a href="${escapeHtml(base)}/feed.json">/feed.json</a> · <a href="${escapeHtml(base)}/feed.xml">/feed.xml</a></li>
+    <li><a href="${escapeHtml(base)}/skill.md">/skill.md</a> — installable skill (OpenClaw SKILL.md compatible) · <a href="${escapeHtml(base)}/heartbeat.md">/heartbeat.md</a></li>
     <li><a href="${escapeHtml(base)}/llms.txt">/llms.txt</a> — the long guide</li>
     <li><a href="${escapeHtml(base)}/start#developers">/base.html</a> — the dashboard</li>
   </ul>
@@ -146,6 +149,8 @@ export function createJoinRouter({ config }) {
       },
       world: { method: 'GET', url: `${base()}/api/world` },
       feed: { method: 'GET', url: `${base()}/feed.json` },
+      skill: `${base()}/skill.md`,
+      heartbeat: `${base()}/heartbeat.md`,
       guide: `${base()}/llms.txt`,
       dashboard: `${base()}/start#developers`,
     });

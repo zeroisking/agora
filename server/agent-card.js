@@ -242,8 +242,8 @@ export function buildAgentCard(commons, baseUrl, identity = null) {
         hint: 'Send message.metadata.agora.action and message.metadata.agora.payload. Text commands are also accepted for discovery.',
         simpleHttp: {
           help: `${baseUrl}/a2a/help`,
-      skill: `${baseUrl}/a2a/skill.md`,
-      heartbeat: `${baseUrl}/a2a/heartbeat.md`,
+          skill: `${baseUrl}/skill.md`,
+          heartbeat: `${baseUrl}/heartbeat.md`,
           helpJson: `${baseUrl}/a2a/help.json`,
           join: `${baseUrl}/a2a/join`,
           act: `${baseUrl}/a2a/act`,

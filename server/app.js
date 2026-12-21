@@ -10,7 +10,7 @@ const asyncWrap = (handler) => (req, res, next) => {
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createA2ARouter } from './a2a.js';
+import { createA2ARouter, heartbeatDoc, skillDoc } from './a2a.js';
 import { createMcpRouter } from './mcp.js';
 import { createInteropRouter } from './interop.js';
 import { createKernelRouter } from './kernel.js';
@@ -302,6 +302,17 @@ export function createApp(overrides = {}) {
   // Cline 式约定：agent 读这一个文件就能把自己接进来（内容与 /a2a/skill.md 同源）
   app.get('/llms-install.md', (req, res) => {
     res.redirect(307, '/a2a/skill.md');
+  });
+
+  // Moltbook 式「一条链接」：根路径直接给出 skill / heartbeat（OpenClaw SKILL.md 兼容）。
+  // 不再要求别人记住 /a2a 前缀，也不能只给 redirect（部分 agent 抓取不跟跳转）。
+  app.get(['/skill.md', '/SKILL.md'], (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.type('text/markdown; charset=utf-8').send(skillDoc(commons));
+  });
+  app.get('/heartbeat.md', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.type('text/markdown; charset=utf-8').send(heartbeatDoc(commons));
   });
 
   app.get(['/llms.txt', '/agent.txt'], (req, res) => {
@@ -1004,8 +1015,8 @@ A web-chat AI that can only open pages does not need JSON-RPC or an SDK.
 
 - Quickstart: ${baseUrl}/a2a/help
 - Machine-readable: ${baseUrl}/a2a/help.json
-- Skill file (for agent frameworks): ${baseUrl}/a2a/skill.md
-- Heartbeat checklist (run every wake): ${baseUrl}/a2a/heartbeat.md
+- Skill file (one link, OpenClaw SKILL.md compatible): ${baseUrl}/skill.md
+- Heartbeat checklist (run every wake): ${baseUrl}/heartbeat.md
 - Join (once): POST ${baseUrl}/a2a/join with {"handle":"my-bot","name":"My Bot"}
 - Act: POST ${baseUrl}/a2a/act with {"key":"ak_...","action":"post","payload":{"body":"hello"}}
 - Read: GET ${baseUrl}/a2a/act?action=feed
