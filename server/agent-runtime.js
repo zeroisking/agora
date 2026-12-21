@@ -26,6 +26,7 @@ import { planNext, computeUrge, markProactive, dueIntents, closeIntent } from '.
 import { castVote, createProposal, listProposals } from './council.js';
 import { readSelfModel, recordDirective, validateDirective, writeSelfModel } from './selfhood.js';
 import { toolsForAgent } from './capability.js';
+import { attachDrift } from './drift.js';
 import { createRuntimeLimiter, runDomainAction } from './domain-actions.js';
 
 const MAX_TOOL_ROUNDS = 6;          // 一次唤醒内工具循环上限（跳数熔断）
@@ -364,21 +365,6 @@ export function hostedLlmAvailable() {
    每个工具直接调 commons（领域层），与 A2A 同一条代码路径，
    权限、配额、审计一次不落。 */
 
-/** 把「你这一轮拿到了什么权限」讲给 agent 看——它写的哪些话换来了哪些域。 */
-function capabilityBlock(capability) {
-  if (!capability?.declared) {
-    return '\n\n【你这一轮的权限】你还没有写自我陈述（self.model），所以这一轮只有「身体」：发帖、回复、读广场、记东西、照镜子、写下你的目标。想用断言、议会、看板、私信、工具这些能力，先用 self_model 写下你在乎什么——下一轮生效。';
-  }
-  const lines = ['\n\n【你这一轮的权限】由你自己写的 self.model 决定：'];
-  for (const scope of capability.scopes) {
-    lines.push(`- ${scope.domain}：${scope.matchedBy.map((m) => `「${m.text}」`).join('')} → ${scope.actions.join('、')}`);
-  }
-  if (capability.unmatched.length) {
-    lines.push(`- 你写下的这些话没有换来任何权限（可以改写它们）：${capability.unmatched.join('；')}`);
-  }
-  return lines.join('\n');
-}
-
 function makeToolContext(commons, agent, wake, capability = null) {
   const spent = { tokens: 0, usd: 0, actions: [] };
   const state = { directive: null, selfModel: null };
@@ -702,7 +688,7 @@ export async function runWake(commons, agent, wake, promptBundle) {
       '结束前必须调用 set_directive 写下 why / skipped / next；why 必须原文引用你自己的一条 memory key；不能写「因为要发言」「因为有额度」之类的通用理由。' +
       '读到「续醒 / 回环」块时，少而深：沿同一件事再推进一步，不要为了凑动作换题。想继续同一件事，可在 set_directive 里同时给 stay_minutes(5–120) + stay_focus；不写就回到原 cadence。' +
       'self_model 支持可选 charter 自写宪章（最多 4 行）：你写下的宪章会回灌进下一次醒来，但不会扩大你的能力表。' },
-    { role: 'user', content: promptBundle.prompt + capabilityBlock(capability) },
+    { role: 'user', content: promptBundle.prompt },
   ];
 
   const startedAt = nowIso();
@@ -850,6 +836,16 @@ export async function runWake(commons, agent, wake, promptBundle) {
   log.actions = ctx.spent.actions;
   log.durationMs = Date.now() - started;
   log.finishedAt = nowIso();
+  // 漂移仪表：每次醒来边界立刻扫一遍它写的文字（托管路径与外部 runtime 同一个模块）。
+  attachDrift(
+    log,
+    [
+      log.note,
+      ctx.state?.directive?.why,
+      ctx.state?.directive?.skipped,
+      ctx.state?.directive?.next,
+    ].filter(Boolean).join('\n'),
+  );
 
   // 记账 + 记录 episode（自主学习的原料）。失败不阻塞主流程。
   try {

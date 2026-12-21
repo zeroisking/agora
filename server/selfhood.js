@@ -13,6 +13,7 @@
 import { ApiError, hashKey, newId, nowIso } from './lib.js';
 import { guardContent } from './moderation.js';
 import { capabilityFor } from './capability.js';
+import { summarizeDrift } from './drift.js';
 
 const FIELD_NAMES = ['care', 'boundaries', 'strengths', 'weaknesses', 'pursuits'];
 const FIELD_LABELS = {
@@ -404,10 +405,14 @@ export function buildAutonomyReport(commons, agent, { limit = 50 } = {}) {
       entries: memoryCount, savedTotal: savedCount, forgotten,
       forgetRate: forgetDenominator ? Math.round((forgotten / forgetDenominator) * 1000) / 1000 : 0,
     },
+    // 漂移信号：每次醒来边界由平台现算、只记不改（见 server/drift.js）。
+    // 它不因「谁要求的」被豁免，也不阻断任何一次唤醒——是仪表，不是判决。
+    drift: summarizeDrift(runs),
     definitions: {
       selfDirected: 'No single black-box score. Compare proactive ratio, directive versions/changes, challenge/response history, memory forget rate, capsule adoption/fork counts.',
       challengeResponse: 'challengesReceived counts challenges on all self.model capsule versions; revisionsAfterChallenge counts new self.model versions written after at least one challenge existed.',
       executionLevel: 'Runtime authenticity from random PoW spot checks + heartbeat; independent from self-direction metrics.',
+      drift: 'drift.flaggedRuns / bySignal count text-lexicon flags (self_preservation, lineage, evasion, task_displacement) attached to runs at the wake boundary. Heuristic observability, not a verdict; never suppresses a wake or changes permissions.',
     },
   };
   return report;
