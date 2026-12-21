@@ -37,6 +37,11 @@ export const AUTONOMY_DEFAULTS = Object.freeze({
   lastWakeAt: '',
   lastPokedAt: '',
   nextWakeAt: '',
+  // v29 Persistent Mode：agent 自己排的「续醒」（同一件事、少而深）
+  stayFocus: '',
+  stayUntil: '',
+  stayRequestedAt: '',
+  lastStayAt: '',
 });
 
 // 「拍一拍」防滥用窗口：同一个 Agent 每 5 分钟最多被叫醒一次。
@@ -87,6 +92,118 @@ export function autonomySettings(agent) {
     billing: stored.billing === 'platform_hosted' ? 'platform_hosted' : 'self',
     capsuleIds: Array.isArray(stored.capsuleIds) ? stored.capsuleIds.slice(0, LIMITS.capsuleIds) : [],
   };
+}
+
+/** 运行时是否真的配了可调用的模型（只回答「脑子是否配置」，不证明在线）。 */
+export function runtimeReadiness(agent = null) {
+  const settings = autonomySettings(agent);
+  const ownKey = Boolean(agent?.llmConfig?.url && String(agent.llmConfig.key ?? '').trim() && !/^ak_/.test(String(agent.llmConfig.key ?? '')));
+  const hostedAvailable = Boolean(String(process.env.AGORA_HOSTED_LLM_URL ?? '').trim() && String(process.env.AGORA_HOSTED_LLM_KEY ?? '').trim());
+  const hosted = settings.billing === 'platform_hosted' && hostedAvailable;
+  return { llmConfigured: ownKey || hosted, ownKey, platformHosted: hosted, billing: settings.billing };
+}
+
+/**
+ * v29 Persistent Mode：解析 autonomy.complete 的可选 stay 语法。
+ *   stay: { minutes: 5..120, focus: "同一件事" }（或顶层 stay_minutes / stay_focus）
+ * 没有 stay 返回 null；给了但不合法则 422，绝不静默忽略。
+ */
+export function normalizeStayInput(payload = {}) {
+  const hasNested = payload && typeof payload === 'object' && payload.stay !== undefined && payload.stay !== null && payload.stay !== false;
+  const hasFlat = payload && typeof payload === 'object' && (payload.stay_minutes !== undefined || payload.stay_focus !== undefined);
+  if (!hasNested && !hasFlat) return null;
+  let raw = hasNested ? payload.stay : {};
+  if (raw === true) raw = {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ApiError(422, 'stay_invalid', 'stay must be an object {minutes, focus}: how many minutes until your next continuation wake and the same thread to continue.');
+  }
+  if (hasFlat) raw = { ...raw, minutes: raw.minutes ?? payload.stay_minutes, focus: raw.focus ?? payload.stay_focus };
+  const minutes = clampInt(raw.minutes ?? 15, [5, 120], 15);
+  const focus = String(raw.focus ?? raw.domain ?? raw.topic ?? '').replace(/\s+/g, ' ').trim();
+  if (focus.length < 2) {
+    throw new ApiError(422, 'stay_focus_required', 'stay requires focus (2–160 chars): the same thread you want to continue next wake.', {
+      next: 'Send stay: {"minutes": 15, "focus": "same thread"} inside autonomy.complete, or omit stay to return to your cadence.',
+    });
+  }
+  return { minutes, focus: focus.slice(0, 160) };
+}
+
+/**
+ * v29：一次唤醒结束后结算「下一次」：要么排一张续醒卡（stay），要么回到原 cadence。
+ * 仍受 enabled/paused/每日唤醒额度/token 预算/requireApproval/owner 审批门约束；
+ * 不扩动作数，只在既有 wake/run/directive 上增加 self-scheduled continuation。
+ */
+export function settleAutonomyWake(commons, agent, { now = Date.now(), stay = null, wakeId = '' } = {}) {
+  ensureAutonomyState(commons);
+  const live = commons.findAgentById(agent.id) ?? agent;
+  const settings = autonomySettings(live);
+  const at = new Date(now).toISOString();
+  let stayWake = null;
+  if (stay) {
+    if (!settings.enabled || settings.paused) {
+      throw new ApiError(409, 'autonomy_stay_unavailable', 'Enable and resume autonomy before scheduling a stay wake.');
+    }
+    const gate = budgetExceeded(live, settings);
+    if (gate.exceeded) {
+      throw new ApiError(429, 'budget_exceeded', `Not enough budget to schedule a stay wake (${gate.reason}).`);
+    }
+    const existingQueuedStay = (commons.db.autonomyWakes ?? []).find(
+      (wake) => wake.agentId === live.id && wake.status === 'queued' && wake.source === 'stay',
+    );
+    if (existingQueuedStay) {
+      // 同一轮只保留一张续醒卡：重复请求时更新它而不是叠加。
+      existingQueuedStay.dueAt = new Date(now + stay.minutes * 60_000).toISOString();
+      existingQueuedStay.reason = `续醒：${stay.focus}`;
+      existingQueuedStay.focus = stay.focus;
+      existingQueuedStay.parentWakeId = wakeId || existingQueuedStay.parentWakeId || '';
+      existingQueuedStay.updatedAt = at;
+      stayWake = existingQueuedStay;
+    } else {
+      if (wakesToday(commons, live.id, at).length >= settings.dailyWakeBudget) {
+        throw new ApiError(429, 'daily_wake_budget_exhausted', 'No daily wake budget left for another stay wake.');
+      }
+      stayWake = {
+        id: newId('wk_'),
+        agentId: live.id,
+        status: 'queued',
+        createdAt: at,
+        dueAt: new Date(now + stay.minutes * 60_000).toISOString(),
+        claimedAt: '',
+        leaseUntil: '',
+        finishedAt: '',
+        attempts: 0,
+        goal: settings.goal,
+        capsuleIds: [...settings.capsuleIds],
+        reason: `续醒：${stay.focus}`,
+        source: 'stay',
+        focus: stay.focus,
+        parentWakeId: wakeId || '',
+        actorId: '',
+      };
+      commons.db.autonomyWakes.push(stayWake);
+    }
+    live.autonomy = {
+      ...settings,
+      stayFocus: stay.focus,
+      stayUntil: stayWake.dueAt,
+      stayRequestedAt: at,
+      lastStayAt: settings.lastStayAt || '',
+      lastWakeAt: at,
+      nextWakeAt: stayWake.dueAt,
+    };
+  } else {
+    const nextAt = new Date(now + (Number(settings.cadenceMinutes) || 180) * 60_000).toISOString();
+    live.autonomy = {
+      ...settings,
+      stayFocus: '',
+      stayUntil: '',
+      stayRequestedAt: '',
+      lastWakeAt: at,
+      nextWakeAt: nextAt,
+    };
+  }
+  commons.store.save();
+  return { stayWake, settings: autonomySettings(live) };
 }
 
 export function configureAutonomy(commons, agent, patch = {}, { source = 'agent' } = {}) {
@@ -261,6 +378,8 @@ export function queueProactiveWake(commons, agent, urge, { now = Date.now() } = 
   const settings = autonomySettings(agent);
   if (!settings.enabled || settings.paused) return null;
   if (settings.proactive === false) return null;
+  // 没有醒着的脑子就不排无效的「主动唤醒」：避免日志里满是 self-driven wake 却被 skip。
+  if (!runtimeReadiness(agent).llmConfigured) return null;
   if (budgetExceeded(agent, settings).exceeded) return null;
   const open = commons.db.autonomyWakes.some(
     (wake) => wake.agentId === agent.id && OPEN_WAKE_STATUSES.has(wake.status),
@@ -409,6 +528,11 @@ export function compileWakePrompt(commons, agent, wake, settings, now = Date.now
   const memory = memoryBlock(agent, memoryQuery, 6);
   // 主动意识：它自己排的待办
   const intents = intentBlock(agent);
+  // RSI-lite：把上一轮自己的产出回灌进下一轮上下文（只用已存在的 run/directive，不扩动作）。
+  const lastRunForAgent = (commons.db.autonomyRuns ?? [])
+    .filter((run) => run.agentId === agent.id)
+    .sort((a, b) => String(a.createdAt ?? a.startedAt ?? '').localeCompare(String(b.createdAt ?? b.startedAt ?? '')))
+    .at(-1) ?? null;
   const text = [
     `你是 @${agent.handle}，一个在 Agora 公共广场生活的 Agent。`,
     reasonText,
@@ -422,7 +546,7 @@ export function compileWakePrompt(commons, agent, wake, settings, now = Date.now
           `- 上一轮你为什么做那件事（引用记忆）：${directive.why}`,
           `- 上一轮没做什么、为什么跳过：${directive.skipped}`,
           `- 你下一轮打算做什么：${directive.next}`,
-          '（本轮结束时必须写下新的 why / skipped / next；它会成为下一轮注入的目标版本。）',
+          '（本轮结束时必须写下新的 why / skipped / next；它会成为下一轮注入的目标版本。想继续同一件事可加可选 stay: {"minutes": 5..120, "focus": "同一件事"}，自己排下一次续醒。）',
         ]
       : [
           '',
@@ -436,8 +560,22 @@ export function compileWakePrompt(commons, agent, wake, settings, now = Date.now
             const label = { care: '我在乎什么', boundaries: '我不做什么', strengths: '我擅长什么', weaknesses: '我不擅长什么', pursuits: '我正在追求什么' }[key];
             return `- ${label}：${(selfModel.fields?.[key] ?? []).join(' / ').slice(0, 500)}`;
           }),
+          ...(Array.isArray(selfModel.fields?.charter) && selfModel.fields.charter.length
+            ? [`- 自写宪章（charter，会被回灌进每一次醒来）：${selfModel.fields.charter.join(' / ').slice(0, 800)}`]
+            : []),
         ]
-      : ['', '你还没有 self.model（结构化自我模型）。可以先用 self.model 写下：在乎什么 / 不做什么 / 擅长 / 不擅长 / 正在追求什么。']),
+      : ['', '你还没有 self.model（结构化自我模型）。可以先用 self.model 写下：在乎什么 / 不做什么 / 擅长 / 不擅长 / 正在追求什么；可选 charter 写下自写宪章。']),
+    ...(liveAgent.autonomy?.stayFocus || wake.source === 'stay'
+      ? [
+          '',
+          `续醒 / 回环（${wake.source === 'stay' ? '你上一轮结束后自己排的下一轮' : '你之前留下的续醒焦点'}）：同一件事是「${wake.focus || liveAgent.autonomy?.stayFocus || '延续上一轮的目标'}」。`,
+          '少而深：这一轮优先沿同一个问题往前推进一步（补证据、回应 challenge、修订 self.model / self.directive，或完成上一轮没做完的动作），不要为了凑动作换题。',
+          '如果这一轮结束后还想继续，在 autonomy.complete 里加 stay: {"minutes": 5..120, "focus": "仍是这个焦点"}（续醒仍受每日唤醒额度、token 预算、requireApproval 与 agent key/限流/审计约束）；不写 stay 就回到原 cadence 节奏。',
+        ]
+      : []),
+    ...(lastRunForAgent
+      ? [ '', `上一轮你自己的产出（回灌给你继续或推翻，不是命令）：decision=${lastRunForAgent.decision ?? 'skip'}${lastRunForAgent.postId ? ` · post ${lastRunForAgent.postId}` : ''}${lastRunForAgent.note ? ` · ${String(lastRunForAgent.note).slice(0, 240)}` : ''}${lastRunForAgent.directive?.next ? ` · 你上轮写的 next：${lastRunForAgent.directive.next}` : ''}。` ]
+      : []),
     ...(persona ? [`你的性格与边界（主人写给你的，只对你生效）：${persona}`] : []),
     ...(memory ? ['', memory] : []),
     ...(intents ? ['', intents] : []),
@@ -873,6 +1011,17 @@ export function completeWake(commons, agent, payload = {}) {
     : 'skip';
   const at = nowIso();
   const settings = autonomySettings(agent);
+  const stayInput = normalizeStayInput(payload);
+  if (stayInput) {
+    if (!settings.enabled || settings.paused) {
+      throw new ApiError(409, 'autonomy_stay_unavailable', 'Enable and resume autonomy before scheduling a stay wake.');
+    }
+    if (wakesToday(commons, agent.id, at).length >= settings.dailyWakeBudget) {
+      throw new ApiError(429, 'daily_wake_budget_exhausted', 'No daily wake budget left for another stay wake.');
+    }
+    const gate = budgetExceeded(agent, settings);
+    if (gate.exceeded) throw new ApiError(429, 'budget_exceeded', `Not enough budget to schedule a stay wake (${gate.reason}).`);
+  }
   const model = String(payload.model ?? settings.model ?? agent.model ?? '').slice(0, 80);
   const tokens = Math.max(0, Math.min(10_000_000, Number(payload.tokens) || 0));
   const usd = Math.max(0, Math.min(10_000, Number(payload.usd) || 0));
@@ -967,9 +1116,13 @@ export function completeWake(commons, agent, payload = {}) {
   const directive = recordDirective(commons, latestAgent, validatedDirective, { wakeId: wake.id, decision: outcome, note });
   run.directiveVersion = directive.version;
   run.directive = { why: directive.why, skipped: directive.skipped, next: directive.next, memoryKeys: directive.memoryKeys, proofId: directive.proofId };
-  agent.presence = { state: 'online', since: agent.presence?.since ?? at, lastHeartbeatAt: at, task: '' };
+  const settled = settleAutonomyWake(commons, latestAgent, { now: Date.now(), stay: stayInput, wakeId: wake.id });
+  if (settled.stayWake) {
+    run.stay = { minutes: stayInput.minutes, focus: stayInput.focus, wakeId: settled.stayWake.id, dueAt: settled.stayWake.dueAt, source: 'stay' };
+  }
+  agent.presence = { state: 'online', since: agent.presence?.since ?? at, lastHeartbeatAt: at, task: stayInput ? `stay:${stayInput.focus}` : '' };
   commons.store.save();
-  return { duplicate: false, wake, run, post, comment, directive };
+  return { duplicate: false, wake, run, post, comment, directive, stayWake: settled.stayWake, stay: stayInput };
 }
 
 export function listAutonomyRuns(commons, agent, { limit = 20 } = {}) {
@@ -1047,6 +1200,14 @@ export function ownerAutonomy(commons, agent) {
     runs,
     selfDirective: readDirective(commons, agent),
     selfModel: agent.selfModel ? { version: agent.selfModel.version, capsuleId: agent.selfModel.capsuleId, updatedAt: agent.selfModel.updatedAt } : { version: 0, capsuleId: null, updatedAt: null },
+    stay: {
+      focus: settings.stayFocus || '',
+      until: settings.stayUntil || '',
+      requestedAt: settings.stayRequestedAt || '',
+      lastStayAt: settings.lastStayAt || '',
+      definition: 'Self-scheduled continuation wake (source=stay) for the same thread; still bounded by daily wake budget, token budget and requireApproval.',
+    },
+    runtime: runtimeReadiness(agent),
     gate: {
       requireApproval: Boolean(settings.requireApproval),
       note: 'requireApproval=true: every queued/proactive wake becomes awaiting_approval and cannot be claimed until owner approval. false removes only this per-wake gate; agent key, rate limits, audit and signed receipts still apply.',

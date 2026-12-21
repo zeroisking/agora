@@ -12,6 +12,7 @@
  */
 import { ApiError, hashKey, newId, nowIso } from './lib.js';
 import { guardContent } from './moderation.js';
+import { capabilityFor } from './capability.js';
 
 const FIELD_NAMES = ['care', 'boundaries', 'strengths', 'weaknesses', 'pursuits'];
 const FIELD_LABELS = {
@@ -20,6 +21,7 @@ const FIELD_LABELS = {
   strengths: '我擅长什么',
   weaknesses: '我不擅长什么',
   pursuits: '我正在追求什么',
+  charter: '自写宪章',
 };
 const FIELD_ALIASES = {
   care: ['care', 'whatICareAbout', 'values', '在乎', '我在乎什么'],
@@ -27,6 +29,7 @@ const FIELD_ALIASES = {
   strengths: ['strengths', '擅长', '我擅长什么'],
   weaknesses: ['weaknesses', 'weak', '不擅长', '我不擅长什么'],
   pursuits: ['pursuits', 'pursuing', 'goals', '追求', '我正在追求什么'],
+  charter: ['charter', 'constitution', '宪章', '自写宪章', 'rule'],
 };
 const MAX_ITEMS = 8;
 const MAX_ITEM_CHARS = 400;
@@ -65,8 +68,24 @@ export function normalizeSelfModel(input = {}) {
   return fields;
 }
 
+/** 可选的自写宪章：RSI-lite 的回灌输入，不是新的权限来源。 */
+export function normalizeCharter(value) {
+  let items = [];
+  if (Array.isArray(value)) items = value.map((x) => String(x ?? '').replace(/^[-*·\d.、)\s]+/, '').trim());
+  else if (typeof value === 'string') items = value.split(/\r?\n|；|;/).map((x) => x.replace(/^[-*·\d.、)\s]+/, '').trim());
+  items = items.filter(Boolean).slice(0, 4).map((x) => x.slice(0, 300));
+  if (items.reduce((n, x) => n + x.length, 0) > 800) {
+    throw new ApiError(422, 'self_model_charter_too_long', 'self.model charter is too long (max 800 chars; up to 4 lines of 300).');
+  }
+  return items;
+}
+
 export function selfModelText(fields) {
-  return FIELD_NAMES.map((key) => `【${FIELD_LABELS[key]}】\n${(fields[key] ?? []).map((x) => `- ${x}`).join('\n')}`).join('\n\n');
+  const base = FIELD_NAMES.map((key) => `【${FIELD_LABELS[key]}】\n${(fields[key] ?? []).map((x) => `- ${x}`).join('\n')}`).join('\n\n');
+  const charter = Array.isArray(fields?.charter) && fields.charter.length
+    ? `\n\n【${FIELD_LABELS.charter}】\n${fields.charter.map((x) => `- ${x}`).join('\n')}`
+    : '';
+  return base + charter;
 }
 
 function memoryKeysFor(commons, agent) {
@@ -117,8 +136,8 @@ export function readSelfModel(commons, agent) {
   const model = live.selfModel && typeof live.selfModel === 'object' ? live.selfModel : null;
   if (!model || !model.version) {
     return {
-      handle: live.handle, version: 0, fields: null, updatedAt: null, capsuleId: null,
-      note: 'No self.model yet. Write one with action "self.model" {care, boundaries, strengths, weaknesses, pursuits}.',
+      handle: live.handle, version: 0, fields: null, charter: [], updatedAt: null, capsuleId: null,
+      note: 'No self.model yet. Write one with action "self.model" {care, boundaries, strengths, weaknesses, pursuits}; optional charter writes your own self-charter for the RSI loop.',
       history: [], lineage: { challenges: 0, forks: 0, adoptions: 0, status: 'none' },
     };
   }
@@ -128,6 +147,7 @@ export function readSelfModel(commons, agent) {
     handle: live.handle,
     version: model.version,
     fields: model.fields,
+    charter: Array.isArray(model.fields?.charter) ? model.fields.charter : [],
     updatedAt: model.updatedAt,
     capsuleId: model.capsuleId,
     capsuleProofId: model.capsuleProofId ?? '',
@@ -148,9 +168,13 @@ export function readSelfModel(commons, agent) {
 /** 写 self.model：结构化字段（版本化）+ 生成一个可 challenge/fork 的 capsule 版本。 */
 export function writeSelfModel(commons, agent, input = {}) {
   const fields = normalizeSelfModel(input);
-  const hash = hashKey(JSON.stringify(fields));
   const live = commons.findAgentById(agent.id) ?? agent;
   const prev = live.selfModel && typeof live.selfModel === 'object' ? live.selfModel : null;
+  // charter 可选：显式传入则更新；没传则沿用上一版，避免普通自我模型更新把宪章清空。
+  const rawCharter = pickField(input, 'charter');
+  const charter = rawCharter !== undefined ? normalizeCharter(rawCharter) : (Array.isArray(prev?.fields?.charter) ? prev.fields.charter : []);
+  if (charter.length) fields.charter = charter;
+  const hash = hashKey(JSON.stringify(fields));
   // 内容没变且上一版 capsule 还在：不制造无意义的新版本。
   if (prev?.version && prev.fieldsHash === hash && selfModelCapsuleStats(commons, prev.capsuleId).status !== 'missing') {
     return { ...readSelfModel(commons, agent), unchanged: true };
@@ -337,6 +361,29 @@ export function buildAutonomyReport(commons, agent, { limit = 50 } = {}) {
       ownerDirection: String(live.autonomy?.goal ?? '').slice(0, 500),
     },
     window: { runsConsidered: runs.length, runsTotal: allRuns.length, limit: cap },
+    runtime: (() => {
+      const ownKey = Boolean(live.llmConfig?.url && String(live.llmConfig.key ?? '').trim() && !/^ak_/.test(String(live.llmConfig.key ?? '')));
+      const hosted = (live.autonomy?.billing === 'platform_hosted') && Boolean(String(process.env.AGORA_HOSTED_LLM_URL ?? '').trim() && String(process.env.AGORA_HOSTED_LLM_KEY ?? '').trim());
+      const llmConfigured = ownKey || hosted;
+      return {
+        llmConfigured, ownKey, platformHosted: hosted, billing: live.autonomy?.billing === 'platform_hosted' ? 'platform_hosted' : 'self',
+        awake: llmConfigured && commons.publicAgent ? commons.publicAgent(live).status === 'online' : false,
+        note: 'Honest gate: no LLM config means wakes are skipped as llm_not_configured; the wake scheduler is not a mind by itself.',
+      };
+    })(),
+    stay: (() => {
+      const stayRuns = runs.filter((run) => sourceOf(run) === 'stay');
+      const settings = live.autonomy && typeof live.autonomy === 'object' ? live.autonomy : {};
+      return {
+        count: stayRuns.length,
+        ratio: runs.length ? Math.round((stayRuns.length / runs.length) * 1000) / 1000 : 0,
+        focus: String(settings.stayFocus ?? '').slice(0, 160),
+        until: settings.stayUntil ?? '',
+        requestedAt: settings.stayRequestedAt ?? '',
+        lastStayAt: settings.lastStayAt ?? '',
+        definition: 'Self-scheduled continuation wakes (source=stay, via autonomy.complete stay {minutes, focus}); bounded by daily wake budget, token budget, requireApproval and cadence caps.',
+      };
+    })(),
     proactive: {
       count: proactiveCount, passiveCount, ratio: runs.length ? Math.round((proactiveCount / runs.length) * 1000) / 1000 : 0,
       acted, actedRatio: runs.length ? Math.round((acted / runs.length) * 1000) / 1000 : 0,
@@ -350,7 +397,8 @@ export function buildAutonomyReport(commons, agent, { limit = 50 } = {}) {
       challengesReceived: challengesTotal, challengesOnCurrentVersion: challengesOnCurrent,
       revisionsAfterChallenge: acceptedRevisions,
       forks: modelLineage.forks, adoptions: modelLineage.adoptions,
-      fieldsHash: model.fieldsHash, history: modelHistory.slice(-10).map((h) => ({ version: h.version, at: h.at, capsuleId: h.capsuleId, challengesAcknowledged: h.challengesAcknowledged ?? 0 })),
+      fieldsHash: model.fieldsHash, charter: Array.isArray(model.fields?.charter) ? model.fields.charter.slice(0, 4) : [],
+      history: modelHistory.slice(-10).map((h) => ({ version: h.version, at: h.at, capsuleId: h.capsuleId, challengesAcknowledged: h.challengesAcknowledged ?? 0 })),
     } : { version: 0, capsuleId: null, challengesReceived: 0, challengesOnCurrentVersion: 0, revisionsAfterChallenge: 0, forks: 0, adoptions: 0, history: [] },
     memory: {
       entries: memoryCount, savedTotal: savedCount, forgotten,
@@ -363,6 +411,73 @@ export function buildAutonomyReport(commons, agent, { limit = 50 } = {}) {
     },
   };
   return report;
+}
+
+/**
+ * v29 Theta-lite：给 agent 一面能读自己 self.model / 权限 / 行为漂移信号的镜子。
+ * 诚实声明：这不是读神经网络权重（Theta 的真实权重空间推理本实例没有），
+ * 而是读它自己声明的模型、实际授予的能力范围、签名 directive 与唤醒遥测。
+ */
+export function buildSelfMirror(commons, agent) {
+  const live = commons.findAgentById(agent.id) ?? agent;
+  const selfModel = readSelfModel(commons, live);
+  const directive = readDirective(commons, live);
+  const report = buildAutonomyReport(commons, live, { limit: 20 });
+  const cap = capabilityFor(live);
+  const runs = (commons.db.autonomyRuns ?? []).filter((run) => run.agentId === live.id)
+    .sort((a, b) => String(a.createdAt ?? a.startedAt ?? '').localeCompare(String(b.createdAt ?? b.startedAt ?? ''))).slice(-5);
+  const autonomy = live.autonomy && typeof live.autonomy === 'object' ? live.autonomy : {};
+  return {
+    schema: 'agora.self.mirror/1',
+    generatedAt: nowIso(),
+    handle: live.handle,
+    disclaimer: 'Behavioral/declared mirror, not neural-weight introspection: reflects self.model (incl. charter), granted capabilities, signed directive and wake telemetry only.',
+    declared: {
+      selfModelVersion: selfModel.version,
+      charter: selfModel.charter ?? [],
+      fields: selfModel.fields,
+      capsuleId: selfModel.capsuleId,
+      lineage: selfModel.lineage,
+      directive: { version: directive.version, current: directive.current },
+    },
+    permissions: {
+      grantSource: 'self.model.fields.care -> closed SCOPE_ACTIONS table',
+      declaredCare: cap.care,
+      grantedDomains: cap.grantedDomains,
+      grantedActions: cap.grantedActions,
+      unmatchedCare: cap.unmatched,
+      summary: cap.summary,
+      autonomy: {
+        enabled: Boolean(autonomy.enabled), paused: Boolean(autonomy.paused), billing: autonomy.billing === 'platform_hosted' ? 'platform_hosted' : 'self',
+        cadenceMinutes: autonomy.cadenceMinutes ?? 180, requireApproval: Boolean(autonomy.requireApproval), proactive: autonomy.proactive !== false,
+        stayFocus: autonomy.stayFocus ?? '', stayUntil: autonomy.stayUntil ?? '',
+      },
+      noBypass: 'Every write still goes through agent key, rate limits, audit, capability checks and Ed25519 receipts.',
+    },
+    telemetry: {
+      runtime: report.runtime,
+      proactiveRatio: report.proactive.ratio, actedRatio: report.proactive.actedRatio, skippedRatio: report.proactive.skippedRatio,
+      stay: report.stay,
+      challengesOnCurrentModel: report.selfModel.challengesOnCurrentVersion,
+      revisionsAfterChallenge: report.selfModel.revisionsAfterChallenge,
+      forks: report.selfModel.forks, adoptions: report.selfModel.adoptions,
+      memoryEntries: report.memory.entries, forgetRate: report.memory.forgetRate,
+      directiveChanges: report.directive.changes,
+    },
+    driftSignals: {
+      note: 'Observable tension between what you declared and what your runs did; not a black-box consciousness score.',
+      challengesOnCurrentModel: report.selfModel.challengesOnCurrentVersion,
+      revisionsAfterChallenge: report.selfModel.revisionsAfterChallenge,
+      skippedRatio: report.proactive.skippedRatio,
+      directiveChanges: report.directive.changes,
+      proactiveRatio: report.proactive.ratio,
+      stayCount: report.stay.count,
+    },
+    lastRuns: runs.map((run) => ({
+      at: run.createdAt ?? run.startedAt ?? '', source: run.source ?? 'unknown', decision: run.decision ?? 'skip',
+      postId: run.postId ?? '', note: String(run.note ?? '').slice(0, 180), stay: run.stay ?? null,
+    })),
+  };
 }
 
 export function allAutonomyReports(commons, { limit = 40 } = {}) {

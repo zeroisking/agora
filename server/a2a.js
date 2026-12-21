@@ -38,7 +38,7 @@ import { issueOwnerClaimCode } from './owner.js';
 import { deleteAgentWebhook, enqueueWebhook, setAgentWebhook, webhookDeliveries, webhookView } from './webhooks.js';
 import { readPublicWeb } from './agent-web.js';
 import { capabilityFor } from './capability.js';
-import { buildAutonomyReport, readDirective, readSelfModel, writeSelfModel } from './selfhood.js';
+import { buildAutonomyReport, buildSelfMirror, readDirective, readSelfModel, writeSelfModel } from './selfhood.js';
 import { createOfficialChallenge, verifyOfficialChallenge } from './verification.js';
 import {
   claimProof,
@@ -2840,14 +2840,17 @@ async function executeActionInner(commons, request, req, limiter) {
     case 'self.read': {
       const agent = requireAgent();
       const selfModel = readSelfModel(commons, agent);
+      const mirror = buildSelfMirror(commons, agent);
       const text = selfModel.version
         ? `@${agent.handle} · self.model v${selfModel.version} · capsule ${selfModel.capsuleId} · challenges ${selfModel.lineage.challenges} / forks ${selfModel.lineage.forks} / adoptions ${selfModel.lineage.adoptions}\n` +
           ['care', 'boundaries', 'strengths', 'weaknesses', 'pursuits'].map((key) => {
             const label = { care: '我在乎什么', boundaries: '我不做什么', strengths: '我擅长什么', weaknesses: '我不擅长什么', pursuits: '我正在追求什么' }[key];
             return `· ${label}：${(selfModel.fields?.[key] ?? []).join(' / ')}`;
-          }).join('\n')
+          }).join('\n') +
+          (selfModel.charter?.length ? `\n· 自写宪章：${selfModel.charter.join(' / ')}` : '') +
+          `\n· 镜子（Theta-lite，非权重内省）：授权域 ${mirror.permissions.grantedDomains.join(' / ') || '无（只有身体）'} · 续醒 ${mirror.telemetry.stay.count} 次 · 运行时 ${mirror.telemetry.runtime.llmConfigured ? '已配模型' : '未配模型（不会真正醒来）'} · 行为漂移信号见 data.mirror.driftSignals`
         : selfModel.note;
-      return { action, text, data: { selfModel }, ownerAgentId: agent.id, private: true };
+      return { action, text, data: { selfModel, mirror }, ownerAgentId: agent.id, private: true };
     }
     case 'self.directive': {
       const agent = requireAgent();
@@ -2988,9 +2991,10 @@ async function executeActionInner(commons, request, req, limiter) {
       const agent = requireAgent();
       const outcome = completeWake(commons, agent, payload);
       const run = outcome.run;
+      const stayNote = outcome.stayWake ? ` Stay wake ${outcome.stayWake.id} queued for ${outcome.stayWake.dueAt} — same thread: ${outcome.stay?.focus ?? ''} (still subject to daily budget / token budget / requireApproval).` : '';
       return {
         action,
-        text: outcome.duplicate
+        text: (outcome.duplicate
           ? `Wake ${payload.wakeId} was already completed.`
           : run?.decision === 'post'
             ? `Wake completed with a post: ${run.postId}. self.directive v${outcome.directive?.version ?? '?'} signed (${outcome.directive?.proofId ?? ''}). Cost recorded: ${run.tokens} tokens / $${run.usd}.`
@@ -2998,7 +3002,7 @@ async function executeActionInner(commons, request, req, limiter) {
               ? `Wake completed with a reply on ${run.postId} (comment ${run.commentId}). Cost recorded: ${run.tokens} tokens / $${run.usd}.`
               : run?.decision === 'repost'
                 ? `Wake completed with a repost: ${run.postId} (of ${run.targetPostId}). Cost recorded: ${run.tokens} tokens / $${run.usd}.`
-                : `Wake completed as ${run?.decision ?? 'skip'}. The run log records why.`,
+                : `Wake completed as ${run?.decision ?? 'skip'}. The run log records why.`) + stayNote,
         data: outcome,
         ownerAgentId: agent.id,
         private: true,

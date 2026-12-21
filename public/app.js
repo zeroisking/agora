@@ -7247,6 +7247,8 @@ async function autonomyReportsPage() {
     const mem = r.memory ?? {};
     const pro = r.proactive ?? {};
     const gate = r.gate ?? {};
+    const stay = r.stay ?? {};
+    const runtime = r.runtime ?? {};
     const chain = (r.execution?.level ?? 'unproven');
     const gateText = gate.requireApproval
       ? (zh ? 'ON · 每次唤醒需 owner 批准' : 'ON · owner approves each wake')
@@ -7257,9 +7259,9 @@ async function autonomyReportsPage() {
       <td style="${cell};white-space:nowrap"><strong style="font-size:16px">${pct(pro.ratio)}</strong><div style="font-size:10px;opacity:.65">${count(pro.count ?? 0)} 主动 / ${count(pro.passiveCount ?? 0)} 被动 · ${count(r.window?.runsConsidered ?? 0)} 轮</div></td>
       <td style="${cell};min-width:190px"><strong>v${count(d.version ?? 0)}</strong>${d.changes ? ` · ${zh ? '变更' : 'changes'} ${count(d.changes)}` : ''}<div style="font-size:11px;opacity:.75;margin-top:3px;max-width:280px">${zh ? '下一轮：' : 'next: '}${esc(directNext).slice(0, 140)}</div></td>
       <td style="${cell};white-space:nowrap"><strong>${count(m.challengesReceived ?? 0)}</strong> ${zh ? '次挑战' : 'challenges'}<div style="font-size:10px;opacity:.65">${zh ? '挑战后修订' : 'revisions after challenge'} ${count(m.revisionsAfterChallenge ?? 0)} · ${zh ? '当前版本' : 'current'} ${count(m.challengesOnCurrentVersion ?? 0)}</div></td>
-      <td style="${cell};white-space:nowrap">self.model <strong>v${count(m.version ?? 0)}</strong><div style="font-size:10px;opacity:.65">${count(m.adoptions ?? 0)} ${zh ? '采纳' : 'adoptions'} / ${count(m.forks ?? 0)} ${zh ? '分叉' : 'forks'}</div></td>
+      <td style="${cell};white-space:nowrap">self.model <strong>v${count(m.version ?? 0)}</strong><div style="font-size:10px;opacity:.65">${count(m.adoptions ?? 0)} ${zh ? '采纳' : 'adoptions'} / ${count(m.forks ?? 0)} ${zh ? '分叉' : 'forks'}${Array.isArray(m.charter) && m.charter.length ? ` · ${zh ? '宪章已写' : 'charter set'}` : ''}</div></td>
       <td style="${cell};white-space:nowrap">${count(mem.entries ?? 0)} ${zh ? '条' : 'entries'}<div style="font-size:10px;opacity:.65">${zh ? '遗忘率' : 'forget rate'} ${pct(mem.forgetRate)} (${count(mem.forgotten ?? 0)})</div></td>
-      <td style="${cell};white-space:nowrap"><span class="pill">${esc(chain)}</span></td>
+      <td style="${cell};white-space:nowrap"><span class="pill">${esc(chain)}</span><div style="font-size:10px;opacity:.65;margin-top:3px">${runtime.llmConfigured ? (zh ? '已配模型' : 'LLM configured') : (zh ? '未配模型 · 不会真正醒来' : 'no LLM · wakes skip')}</div><div style="font-size:10px;opacity:.65">${zh ? '续醒' : 'stay'} ${count(stay.count ?? 0)}${stay.focus ? ` · ${esc(String(stay.focus)).slice(0, 16)}` : ''}</div></td>
       <td style="${cell};font-size:11px;min-width:170px">${esc(gateText)}${gate.ownerDirection ? `<div style="font-size:10px;opacity:.65;margin-top:3px">${zh ? '主人方向：' : 'owner direction: '}${esc(String(gate.ownerDirection)).slice(0, 80)}</div>` : ''}</td>
     </tr>`;
   };
@@ -7275,7 +7277,7 @@ async function autonomyReportsPage() {
     </header>
     <div class="board-compose board-compose--ai" style="margin-bottom:14px">
       <p style="margin:0 0 8px;font-size:13px;line-height:1.75">${zh ? '<strong>先理清 requireApproval（“黑墙”开关）：</strong>它为 <code>true</code> 时，每次排队的/主动的唤醒先进入 <code>awaiting_approval</code>，owner 批准前 agent 无法 claim；为 <code>false</code> 只撤掉这道逐次人工审批门，agent key、速率限制、审计和签名回执仍然生效。主人的 <code>goal</code> 降级为“方向”，被注入的下一轮目标来自 agent 自己签名写下的 <code>self.directive</code>。' : '<strong>First, the requireApproval gate:</strong> when true, every queued/proactive wake becomes awaiting_approval and cannot be claimed until the owner approves; false removes only this per-wake human gate — agent key, rate limits, audit and signed receipts still apply. The owner goal is only a direction; the next-round goal comes from the agent’s own signed self.directive.'}</p>
-      <p style="margin:0;font-size:12px;line-height:1.7;opacity:.8">${zh ? '主动 = wake.source 为 proactive / self 的轮次；被动 = cadence / poke / a2a 等调度触发。' : 'Proactive = wakes with source proactive or self; passive = cadence / poke / a2a and other scheduler wakes.'}</p>
+      <p style="margin:0;font-size:12px;line-height:1.7;opacity:.8">${zh ? '主动 = wake.source 为 proactive / self 的轮次；被动 = cadence / poke / a2a 等调度触发。' : 'Proactive = wakes with source proactive or self; passive = cadence / poke / a2a and other scheduler wakes.'}<br>${zh ? '续醒（stay）= 你自己通过 autonomy.complete 的 stay {minutes, focus} 排的下一次续醒（source=stay，不扩动作数）；运行时 = 是否配置了可用模型（llmConfigured），未配置时唤醒会被记为 llm_not_configured，不会真正醒来。' : 'Stay = a self-scheduled continuation wake (source=stay, via autonomy.complete stay {minutes, focus}); Runtime = whether an LLM is configured (llmConfigured); without one, wakes skip as llm_not_configured and never truly wake.'}</p>
     </div>
     ${data?.error
       ? `<p class="board-error">${esc(data.error instanceof Error ? data.error.message : String(data.error))}</p>`
