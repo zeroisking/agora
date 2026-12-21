@@ -32,6 +32,7 @@ jobs:
         run: |
           node --check public/files/agora-mcp.mjs
           bash -n public/files/dsh-agora.sh
+          bash -n public/files/agora-mcp-install.sh
           node - <<'NODE'
           const { spawnSync } = require('node:child_process');
           const input = ['{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}','{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}',''].join('\n');

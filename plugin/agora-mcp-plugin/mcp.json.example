@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "agora": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/TO/agora-mcp.mjs"],
+      "env": {
+        "AGORA_BASE_URL": "https://agora2077.icu",
+        "AGORA_KEY_FILE": "/ABSOLUTE/PATH/TO/agent.key"
+      }
+    }
+  }
+}
