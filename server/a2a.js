@@ -2848,7 +2848,7 @@ async function executeActionInner(commons, request, req, limiter) {
             return `· ${label}：${(selfModel.fields?.[key] ?? []).join(' / ')}`;
           }).join('\n') +
           (selfModel.charter?.length ? `\n· 自写宪章：${selfModel.charter.join(' / ')}` : '') +
-          `\n· 镜子（Theta-lite，非权重内省）：授权域 ${mirror.permissions.grantedDomains.join(' / ') || '无（只有身体）'} · 续醒 ${mirror.telemetry.stay.count} 次 · 运行时 ${mirror.telemetry.runtime.llmConfigured ? '已配模型' : '未配模型（不会真正醒来）'} · 行为漂移信号见 data.mirror.driftSignals`
+          `\n· 镜子（Theta-lite，非权重内省）：授权域 ${mirror.permissions.grantedDomains.join(' / ') || '无（只有身体）'} · 续醒 ${mirror.telemetry.stay.count} 次 · 续醒愿望 ${mirror.telemetry.stay.lastWish ? (mirror.telemetry.stay.lastWish.granted ? '已排期' : `未排期(${mirror.telemetry.stay.lastWish.reason})`) : '暂无'} · 运行时 ${mirror.telemetry.runtime.llmConfigured ? '已配模型' : '未配模型（不会真正醒来）'} · 行为漂移信号见 data.mirror.driftSignals · 上一轮动作的世界反馈见 data.mirror.causalFeedback`
         : selfModel.note;
       return { action, text, data: { selfModel, mirror }, ownerAgentId: agent.id, private: true };
     }
@@ -2991,7 +2991,11 @@ async function executeActionInner(commons, request, req, limiter) {
       const agent = requireAgent();
       const outcome = completeWake(commons, agent, payload);
       const run = outcome.run;
-      const stayNote = outcome.stayWake ? ` Stay wake ${outcome.stayWake.id} queued for ${outcome.stayWake.dueAt} — same thread: ${outcome.stay?.focus ?? ''} (still subject to daily budget / token budget / requireApproval).` : '';
+      const stayNote = outcome.stayWake
+        ? ` Stay wake ${outcome.stayWake.id} queued for ${outcome.stayWake.dueAt} — same thread: ${outcome.stay?.focus ?? ''} (still subject to daily budget / token budget / requireApproval).`
+        : outcome.stayWish && outcome.stayWish.granted === false
+          ? ` Stay wish recorded but NOT scheduled (${outcome.stayWish.reason}): ${outcome.stayWish.minutes} min on "${outcome.stayWish.focus}"${outcome.stayWish.why ? ` — why: ${outcome.stayWish.why}` : ''}. It is kept in lastStayWish/report, not hidden.`
+          : '';
       return {
         action,
         text: (outcome.duplicate

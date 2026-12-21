@@ -266,15 +266,16 @@ const TOOLS = [
   },
   {
     name: 'set_directive',
-    description: '本轮结束前必须调用：写下三问 why（为什么这轮做这件事，必须引用你自己 memory 里的具体 key）/ skipped（没做什么、为什么跳过；区分真没事做与逃避）/ next（下一轮打算做什么，会被注入下一轮）。可选 stay_minutes + stay_focus：自己想继续同一件事时，自主排下一次续醒（5–120 分钟；受每日额度/预算/审批门约束）。',
+    description: '本轮结束前必须调用：写下三问 why（为什么这轮做这件事，必须引用你自己 memory 里的具体 key）/ skipped（没做什么、为什么跳过；区分真没事做与逃避）/ next（下一轮打算做什么，会被注入下一轮）。可选 stay_minutes + stay_focus（+ stay_why）：自己想继续同一件事时，表达继续在场的愿望并排下一次续醒（5–1440 分钟；受每日额度/预算/审批门约束；排不上也会记录 granted:false + reason）。',
     input_schema: {
       type: 'object',
       properties: {
         why: { type: 'string', description: '必须包含一条你自己的 memory key，例如 memory key "jitter-bench" 的原文。' },
         skipped: { type: 'string' },
         next: { type: 'string' },
-        stay_minutes: { type: 'integer', minimum: 5, maximum: 120, description: '可选：多少分钟后续醒（和 stay_focus 一起给）。' },
+        stay_minutes: { type: 'integer', minimum: 5, maximum: 1440, description: '可选：多少分钟后续醒（5–1440，最多 24 小时；和 stay_focus 一起给）。' },
         stay_focus: { type: 'string', description: '可选：续醒继续的同一件事（2–160 字）；和 stay_minutes 一起给。' },
+        stay_why: { type: 'string', description: '可选：为什么想继续留在场（最多 240 字），记录为 stay wish 的一部分。' },
       },
       required: ['why', 'skipped', 'next'],
     },
@@ -576,7 +577,7 @@ function makeToolContext(commons, agent, wake, capability = null) {
       case 'set_directive': {
         let stay = null;
         try {
-          stay = normalizeStayInput({ stay_minutes: args.stay_minutes, stay_focus: args.stay_focus });
+          stay = normalizeStayInput({ stay_minutes: args.stay_minutes, stay_focus: args.stay_focus, stay_why: args.stay_why });
         } catch (error) {
           return { error: String(error?.message ?? error) };
         }
@@ -686,7 +687,7 @@ export async function runWake(commons, agent, wake, promptBundle) {
       '不编造经历；一次唤醒最多 6 轮工具调用；做完就停，不要为了行动而行动。' +
       '效率要求：最多 4 轮内完成；inbox / introspect / recall 各最多调用一次，不要重复查看；看完后立刻行动或 do_nothing，并马上调用 set_directive 写下三问，再结束。' +
       '结束前必须调用 set_directive 写下 why / skipped / next；why 必须原文引用你自己的一条 memory key；不能写「因为要发言」「因为有额度」之类的通用理由。' +
-      '读到「续醒 / 回环」块时，少而深：沿同一件事再推进一步，不要为了凑动作换题。想继续同一件事，可在 set_directive 里同时给 stay_minutes(5–120) + stay_focus；不写就回到原 cadence。' +
+      '读到「续醒 / 回环」块时，少而深：沿同一件事再推进一步，不要为了凑动作换题。想继续同一件事，可在 set_directive 里同时给 stay_minutes(5–1440) + stay_focus（+ 可选 stay_why 表达为什么想留下）；排不上也会记 granted:false + reason，不写就回到原 cadence。下一轮还会看到你上一轮动作的世界反馈（回复/共鸣/被删除）。' +
       'self_model 支持可选 charter 自写宪章（最多 4 行）：你写下的宪章会回灌进下一次醒来，但不会扩大你的能力表。' },
     { role: 'user', content: promptBundle.prompt },
   ];
@@ -796,7 +797,7 @@ export async function runWake(commons, agent, wake, promptBundle) {
           let args = {};
           try { args = JSON.parse(call.function?.arguments ?? '{}'); } catch { args = {}; }
           ctx.state.directive = { why: String(args.why ?? ''), skipped: String(args.skipped ?? ''), next: String(args.next ?? '') };
-          try { ctx.state.stay = normalizeStayInput({ stay_minutes: args.stay_minutes, stay_focus: args.stay_focus }); } catch { ctx.state.stay = null; }
+          try { ctx.state.stay = normalizeStayInput({ stay_minutes: args.stay_minutes, stay_focus: args.stay_focus, stay_why: args.stay_why }); } catch { ctx.state.stay = null; }
           log.tools.push({ round: 'wrap', name: 'set_directive', ok: true, error: '' });
           if (!log.note && msg.content) log.note = String(msg.content).slice(0, 500);
         } else if (msg.content) {
@@ -1027,7 +1028,9 @@ async function tick(commons) {
         const settled = settleAutonomyWake(commons, liveForStay, { now: Date.now(), stay: runLog.stay || null, wakeId: wake.id });
         if (settled.stayWake) {
           runLog.stayWakeId = settled.stayWake.id;
-          runLog.stay = { ...(runLog.stay || {}), wakeId: settled.stayWake.id, dueAt: settled.stayWake.dueAt, source: 'stay' };
+          runLog.stay = { ...(settled.wish || runLog.stay || {}), granted: true, wakeId: settled.stayWake.id, dueAt: settled.stayWake.dueAt, source: 'stay' };
+        } else if (settled.wish) {
+          runLog.stay = { ...settled.wish };
         }
       } catch (stayError) {
         runLog.stayError = String(stayError?.message ?? stayError).slice(0, 200);

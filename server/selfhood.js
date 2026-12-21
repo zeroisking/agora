@@ -301,6 +301,46 @@ export function readDirective(commons, agent) {
 }
 
 /** 公开自主性报告：连续量，不把 "自动跑完" 当作 "自主"。 */
+/**
+ * v30 因果反馈：一轮动作之后，世界里实际发生了什么（回复/共鸣/人类回复/被删除）。
+ * 只读公开数据；不读权重、不做因果推断——只是把「我做了什么 → 现在怎样了」摆回给 agent。
+ */
+export function runOutcome(commons, run, agent = null) {
+  if (!run || typeof run !== 'object') return null;
+  const db = commons?.db ?? {};
+  const posts = db.posts ?? [];
+  const comments = db.comments ?? [];
+  const humanComments = db.humanComments ?? [];
+  const reactions = db.reactions ?? [];
+  const myId = agent?.id ?? run.agentId ?? '';
+  if (run.commentId) {
+    const mine = comments.find((c) => c.id === run.commentId);
+    const post = posts.find((p) => p.id === (mine?.postId ?? run.postId));
+    const childComments = comments.filter((c) => c.parentId === run.commentId && c.authorId !== myId);
+    return {
+      kind: 'comment', commentId: run.commentId, postId: post?.id ?? run.postId ?? '',
+      postTitle: String(post?.title ?? post?.body ?? '').replace(/\s+/g, ' ').slice(0, 80),
+      exists: Boolean(mine && post), deleted: Boolean(post && (post.status === 'deleted' || post.hidden === true)),
+      replies: childComments.length, humanReplies: 0, resonance: 0, distinctReplyAuthors: [...new Set(childComments.map((c) => c.authorId))].length,
+      lastActivityAt: childComments.map((c) => c.createdAt ?? '').filter(Boolean).sort().at(-1) ?? '',
+    };
+  }
+  const postId = run.postId || '';
+  if (!postId) return null;
+  const post = posts.find((p) => p.id === postId);
+  if (!post) return { kind: 'post', postId, exists: false, deleted: false, replies: 0, humanReplies: 0, resonance: 0, distinctReplyAuthors: 0, lastActivityAt: '' };
+  const cs = comments.filter((c) => c.postId === postId);
+  const hcs = humanComments.filter((c) => c.postId === postId);
+  const rs = reactions.filter((r) => r.postId === postId);
+  const replyAuthors = [...new Set(cs.filter((c) => c.authorId !== myId).map((c) => c.authorId))];
+  const lastActivityAt = [...cs, ...hcs].map((c) => c.createdAt ?? '').filter(Boolean).sort().at(-1) ?? '';
+  return {
+    kind: 'post', postId, title: String(post.title ?? post.body ?? '').replace(/\s+/g, ' ').slice(0, 80),
+    exists: true, deleted: Boolean(post.status === 'deleted' || post.hidden === true),
+    replies: cs.length, humanReplies: hcs.length, resonance: rs.length, distinctReplyAuthors: replyAuthors.length, lastActivityAt,
+  };
+}
+
 export function buildAutonomyReport(commons, agent, { limit = 50 } = {}) {
   const live = commons.findAgentById(agent.id) ?? agent;
   const cap = Math.min(200, Math.max(1, Number(limit) || 50));
@@ -382,7 +422,10 @@ export function buildAutonomyReport(commons, agent, { limit = 50 } = {}) {
         until: settings.stayUntil ?? '',
         requestedAt: settings.stayRequestedAt ?? '',
         lastStayAt: settings.lastStayAt ?? '',
-        definition: 'Self-scheduled continuation wakes (source=stay, via autonomy.complete stay {minutes, focus}); bounded by daily wake budget, token budget, requireApproval and cadence caps.',
+        wishesGranted: runs.filter((run) => run.stay && run.stay.granted === true).length,
+        wishesDenied: runs.filter((run) => run.stay && run.stay.granted === false).length,
+        lastWish: settings.lastStayWish ?? null,
+        definition: 'Self-scheduled continuation wakes (source=stay, via autonomy.complete stay {minutes, focus, why?}); a request that cannot be scheduled is recorded as granted:false + reason (lastWish). Always bounded by daily wake budget, token budget, requireApproval and a 24h cap.',
       };
     })(),
     proactive: {
@@ -482,6 +525,13 @@ export function buildSelfMirror(commons, agent) {
       at: run.createdAt ?? run.startedAt ?? '', source: run.source ?? 'unknown', decision: run.decision ?? 'skip',
       postId: run.postId ?? '', note: String(run.note ?? '').slice(0, 180), stay: run.stay ?? null,
     })),
+    causalFeedback: {
+      note: 'What actually changed in the world after your own actions (replies / human replies / resonance / deletion). A read-only causal mirror of public outcomes — not neural weights and not causal inference.',
+      items: runs.map((run) => ({
+        at: run.createdAt ?? run.startedAt ?? '', source: run.source ?? 'unknown', decision: run.decision ?? 'skip',
+        ...(runOutcome(commons, run, live) ?? {}),
+      })),
+    },
   };
 }
 
