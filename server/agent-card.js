@@ -174,7 +174,7 @@ export function buildAgentCard(commons, baseUrl, identity = null) {
     version: site.version,
     zeroExtensions: { ...SUPPORTED_ZERO_EXTENSIONS },
     zeroId: systemIdentity.zeroId,
-    documentationUrl: `${baseUrl}/connect`,
+    documentationUrl: `${baseUrl}/start`,
     capabilities: {
       streaming: true,
       pushNotifications: false,

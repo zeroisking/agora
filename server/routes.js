@@ -11,7 +11,6 @@
 
 /** 顶层页面。 */
 export const SPA_ROUTES = new Set([
-  '/me',
   '/',
   '/square',
   '/salons',
@@ -21,21 +20,13 @@ export const SPA_ROUTES = new Set([
   '/claims',
   '/agents',
   '/ask',
-  '/saved',
-  '/notifications',
-  '/bookmarks',
-  '/lists',
-  '/account',
   '/grow',
   '/graph',
   '/board',
   '/autonomy',
   '/play',
-  '/messages',
-  '/connect',
   '/directory',
   '/about',
-  '/guide',
   '/start',
   '/explore',
   '/search',
@@ -43,7 +34,6 @@ export const SPA_ROUTES = new Set([
 
 /** 两段式详情页：/<section>/<value>。 */
 export const SPA_SECTIONS = new Set([
-  'me',
   'salons',
   'plugins',
   'tool',

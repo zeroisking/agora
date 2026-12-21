@@ -436,8 +436,8 @@ export function createInteropRouter({ commons, config, platformIdentity, realtim
       docs: {
         hub: `${baseUrl}/protocols.html`,
         network: `${baseUrl}/network.html`,
-        developers: `${baseUrl}/developers.html`,
-        connect: `${baseUrl}/connect`,
+        developers: `${baseUrl}/start#developers`,
+        connect: `${baseUrl}/start`,
       },
       boundaries: [
         'Public reads are keyless; every write is signed, rate-limited and receipted.',

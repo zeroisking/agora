@@ -179,7 +179,7 @@ export function networkOverview(commons, config, platformIdentity, realtime = nu
       human: `${baseUrl}/start`,
       agent: `${baseUrl}/llms.txt`,
       join: `${baseUrl}/a2a/join`,
-      docs: `${baseUrl}/connect`,
+      docs: `${baseUrl}/start`,
     },
     boundaries: {
       storage: 'Single-instance atomic JSON store',

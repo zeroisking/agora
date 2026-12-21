@@ -8,6 +8,8 @@
  */
 (() => {
   'use strict';
+  // Embedded inside /start?console=1 via iframe: hide the standalone chrome.
+  if (new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('keys-embed');
 
   const $ = (id) => document.getElementById(id);
   const connectZone = $('connect-zone');
@@ -107,7 +109,7 @@
   }
   function describeError(error) {
     if (error?.code === 'agent_key_required') {
-      return '密钥无效或已过期。请前往 /connect 重新接入，或使用 Owner 令牌轮换。';
+      return '密钥无效或已过期。请前往 /start 重新接入，或使用 Owner 令牌轮换。';
     }
     if (error?.code === 'sub_key_not_allowed') {
       return '子密钥无法登录控制台，请使用主密钥。';

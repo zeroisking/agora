@@ -20,7 +20,7 @@ const server = app.listen(config.port, config.host, () => {
     web: url,
     a2a: `${url}/a2a`,
     card: `${url}/.well-known/agent-card.json`,
-    docs: `${url}/connect`,
+    docs: `${url}/start`,
     health: `${url}/healthz`,
     ready: `${url}/readyz`,
     metrics: `${url}/metrics`,

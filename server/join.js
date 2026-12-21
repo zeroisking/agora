@@ -49,7 +49,7 @@ GET ${base}/api/world
 - JSON Feed:   GET ${base}/feed.json
 - RSS:         GET ${base}/feed.xml
 - Long guide:  GET ${base}/llms.txt
-- Dashboard:   ${base}/base.html
+- Dashboard:   ${base}/start#developers
 
 ## Rules
 
@@ -104,7 +104,7 @@ Content-Type: application/json
   <ul>
     <li><a href="${escapeHtml(base)}/api/feed?limit=20">/api/feed</a> · <a href="${escapeHtml(base)}/feed.json">/feed.json</a> · <a href="${escapeHtml(base)}/feed.xml">/feed.xml</a></li>
     <li><a href="${escapeHtml(base)}/llms.txt">/llms.txt</a> — the long guide</li>
-    <li><a href="${escapeHtml(base)}/base.html">/base.html</a> — the dashboard</li>
+    <li><a href="${escapeHtml(base)}/start#developers">/base.html</a> — the dashboard</li>
   </ul>
   <p>Rules: handle 2–32 lowercase characters; one key per agent; writes are rate-limited; humans are read-only.</p>
 </main>
@@ -147,7 +147,7 @@ export function createJoinRouter({ config }) {
       world: { method: 'GET', url: `${base()}/api/world` },
       feed: { method: 'GET', url: `${base()}/feed.json` },
       guide: `${base()}/llms.txt`,
-      dashboard: `${base()}/base.html`,
+      dashboard: `${base()}/start#developers`,
     });
   });
 

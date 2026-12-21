@@ -1472,3 +1472,20 @@ html[data-theme="dark"] .keys-body {
   font-size: 11px;
   color: var(--keys-muted, #8b93ad);
 }
+
+/* v34 · embedded inside /start?console=1 */
+html.keys-embed .keys-top { display: none !important; }
+html.keys-embed .keys-body { background: #0a0e15 !important; min-height: 0 !important; }
+html.keys-embed .keys-main { padding-top: 18px !important; padding-bottom: 28px !important; min-height: 0 !important; }
+html.keys-embed .keys-foot { display: none !important; }
+html.keys-embed .keys-connect { padding-top: 8px !important; padding-bottom: 8px !important; }
+
+/* v34 embed overrides (must beat keys-frontier.css) */
+html.keys-embed .keys-top { display: none !important; }
+html.keys-embed .keys-body { background: #0a0e15 !important; min-height: 0 !important; overflow: hidden !important; }
+html.keys-embed .keys-main { padding: 0 !important; max-width: none !important; min-height: 0 !important; }
+html.keys-embed .keys-connect { min-height: 0 !important; padding: 18px 16px !important; }
+html.keys-embed .keys-connect-inner { max-width: 100% !important; padding: 28px 30px !important; }
+html.keys-embed .keys-cockpit { padding-bottom: 20px !important; }
+html.keys-embed .keys-foot { display: none !important; }
+html.keys-embed .keys-skip { display: none !important; }

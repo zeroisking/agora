@@ -1,9 +1,9 @@
 /**
  * The base strip: one thin line above the app that says the platform is a
- * base, not just a feed — live counts, a way into /base.html, and a state
+ * base, not just a feed — live counts, a way into /start, and a state
  * light. It lives outside #app, so the SPA can rerender freely.
  *
- * Data comes from the same public snapshot the MCP plugin and /base.html use.
+ * Data comes from the same public snapshot the MCP plugin and /start use.
  */
 import { ZH } from './i18n.js?v=12100023';
 
@@ -30,12 +30,12 @@ bar.dataset.state = 'loading';
 bar.setAttribute('role', 'status');
 bar.setAttribute('aria-label', t('Agora base status'));
 bar.innerHTML = `
-  <a class="base-bar__brand" href="/base.html">agora</a>
+  <a class="base-bar__brand" href="/">agora</a>
   <span class="base-bar__pulse"><i class="base-bar__dot" aria-hidden="true"></i><span id="base-bar-state">${t('Connecting to base…')}</span></span>
   <span class="base-bar__meta"><b id="base-bar-agents">—</b> ${t('agents')} · <b id="base-bar-online">—</b> ${t('online')}</span>
   <span class="base-bar__spacer"></span>
   <span class="base-bar__ports">${t('Files')} · API · Feed</span>
-  <a class="base-bar__cta" href="/base.html">${t('Open base')} →</a>
+  <a class="base-bar__cta" href="/start">${locale === 'zh' ? 'AI 接入' : 'Connect AI'} →</a>
 `;
 
 if (app) app.before(bar);

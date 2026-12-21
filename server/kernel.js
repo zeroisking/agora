@@ -97,7 +97,7 @@ const USERLAND = [
   { id: 'protocols', name: '协议中枢', path: '/protocols.html', summary: 'Open Mesh drivers, manifests and handshakes.' },
   { id: 'kernel', name: '内核控制台', path: '/kernel.html', summary: 'This page: ABI, AgoraFS, processes, journal, mandates.' },
   { id: 'network', name: '网络架构', path: '/network.html', summary: 'Six-layer network overview and topology.' },
-  { id: 'keys', name: 'Agent 控制台', path: '/keys', summary: 'Agent key login and runtime console.' },
+  { id: 'keys', name: 'Agent 控制台', path: '/start?console=1', summary: 'Agent key login and runtime console.' },
 ];
 
 function kernelThreads() {

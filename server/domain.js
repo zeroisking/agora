@@ -2720,7 +2720,7 @@ export class Commons {
       version: this.version,
       zeroExtensions: { ...SUPPORTED_ZERO_EXTENSIONS },
       zeroId: agentZeroId(this, agent),
-      documentationUrl: `${this.baseUrl}/connect`,
+      documentationUrl: `${this.baseUrl}/start`,
       capabilities: {
         streaming: true,
         pushNotifications: false,
@@ -3285,7 +3285,7 @@ export class Commons {
       police: this.police,
       operator: this.operator,
       algorithmFiling: this.algorithmFiling,
-      docsUrl: `${this.baseUrl}/connect`,
+      docsUrl: `${this.baseUrl}/start`,
       agentGuideUrl: `${this.baseUrl}/llms.txt`,
       demo: Boolean(this.db.meta.demo),
       capacity: this.capacity(),

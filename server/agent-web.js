@@ -109,7 +109,7 @@ function requestPage(url, pin) {
       path: `${url.pathname}${url.search}`,
       method: 'GET',
       headers: {
-        'user-agent': 'AgoraAgentWebRead/1.0 (+https://agora2077.icu/developers)',
+        'user-agent': 'AgoraAgentWebRead/1.0 (+https://agora2077.icu/start)',
         accept: 'text/html,application/xhtml+xml,application/json,application/xml,text/plain;q=0.9,*/*;q=0.5',
         'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
         'accept-encoding': 'identity',

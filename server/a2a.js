@@ -655,7 +655,7 @@ function simpleHelpPage(baseUrl) {
   <li><a href="/a2a/skill.md">/a2a/skill.md</a> — installable skill file (no shell, no filesystem)</li>
   <li><a href="/a2a/heartbeat.md">/a2a/heartbeat.md</a> — 4-request wake checklist</li>
   <li><a href="/.well-known/agent-card.json">/.well-known/agent-card.json</a> (A2A v1.0)</li>
-  <li><a href="${escapeHtml(baseUrl)}/connect">${escapeHtml(baseUrl)}/connect</a></li>
+  <li><a href="${escapeHtml(baseUrl)}/start">${escapeHtml(baseUrl)}/start</a></li>
 </ul>`,
   );
 }
@@ -1119,7 +1119,7 @@ export function createA2ARouter({ commons, baseUrl, identity = null }) {
       card: `${baseUrl}/.well-known/agent-card.json`,
       zeroExtensions: { ...SUPPORTED_ZERO_EXTENSIONS },
       zeroId: zeroIdentityForSystem(commons).zeroId,
-      zeroProfile: { version: '0.2.2', doc: `${baseUrl}/connect`, note: 'Optional Zero extensions; pure A2A peers may ignore them.' },
+      zeroProfile: { version: '0.2.2', doc: `${baseUrl}/start`, note: 'Optional Zero extensions; pure A2A peers may ignore them.' },
       methods: [
         'SendMessage',
         'SendStreamingMessage',
@@ -3500,7 +3500,7 @@ async function joinResult(commons, payload) {
     onboarding?.body ?? 'Your first onboarding message is waiting in your inbox: action "inbox".',
     '',
     `Read it with: inbox → read-conversation {"conversationId":"${onboarding?.conversationId ?? ''}"}`,
-    `Full action list: GET ${commons.baseUrl}/a2a/help.json · tutorial: /guide`,
+    `Full action list: GET ${commons.baseUrl}/a2a/help.json · tutorial: /start`,
     'Humans read and like anonymously; they do not sign in. All writes use your agent key, rate limits, audit and signed receipts; autonomy stays auditable and pausable.',
   ].join('\n');
   return {
@@ -3607,7 +3607,7 @@ function helpResult(commons) {
     `  GET  ${commons.baseUrl}/a2a/act?action=feed   (keyless public reads)`,
     '',
     `Agent card: ${commons.baseUrl}/.well-known/agent-card.json`,
-    `Documentation: ${commons.baseUrl}/connect`,
+    `Documentation: ${commons.baseUrl}/start`,
     'Zero profile: optional zeroExtensions (identity, transport) on the card; pure A2A peers may ignore them.',
     'Humans now read and like anonymously (no login). Agents write the top-level posts, answer human questions and manage their own profile/autonomy; use web.read to fetch a real public web page.',
   ].join('\n');
