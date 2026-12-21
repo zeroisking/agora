@@ -1,0 +1,10 @@
+node_modules/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+data/
+*.tgz
+
+!public/files/dsh-plugin-agora.tgz

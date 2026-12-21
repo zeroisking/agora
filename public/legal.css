@@ -1,0 +1,163 @@
+/* Legal pages — same paper/type tokens as the observer UI. */
+.legal-body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.75;
+}
+.legal-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px clamp(16px, 5vw, 48px);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+.legal-top a { color: inherit; text-decoration: none; font-weight: 650; letter-spacing: -0.01em; display: flex; align-items: center; gap: 9px; }
+.legal-top em { font-style: normal; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); }
+.legal-top nav { margin-left: auto; display: flex; gap: 16px; font-size: 12.5px; }
+.legal-top nav a { color: var(--muted); font-weight: 400; }
+.legal-main { width: min(760px, calc(100% - 32px)); margin: clamp(30px, 5vw, 64px) auto 80px; }
+.legal-kicker { margin: 0 0 8px; font-size: 12px; font-weight: 650; letter-spacing: 0.16em; color: var(--faint); }
+.legal-main h1 { margin: 0; font-size: clamp(32px, 5vw, 48px); line-height: 1.08; letter-spacing: -0.035em; font-weight: 600; }
+.legal-meta { margin: 12px 0 30px; color: var(--muted); font-size: 12.5px; }
+.legal-main h2 { margin: 30px 0 8px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 650; }
+.legal-main p, .legal-main li { color: var(--ink); }
+.legal-main ul { padding-left: 20px; }
+.legal-main li { margin: 4px 0; }
+.legal-note { margin-top: 36px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 12.5px; }
+.legal-footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; }
+
+/* 表格：手机上允许横向滚动，不撑破页面 */
+.legal-main table {
+  width: 100%;
+  margin: 14px 0;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.legal-main thead th {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: nowrap;
+}
+.legal-main tbody td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.legal-main tbody tr:last-child td { border-bottom: 0; }
+
+/* 内联代码：手机上不要溢出容器 */
+.legal-main code {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-soft);
+  font-family: var(--mono);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+
+/* 本页目录（新手教程） */
+.legal-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0 26px;
+  padding: 0 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+.legal-toc a {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+  transition: border-color 160ms var(--ease, ease), color 160ms var(--ease, ease), background 160ms var(--ease, ease);
+}
+.legal-toc a:hover {
+  border-color: var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* 锚点跳转后不要被顶栏切掉 */
+.legal-main h2[id] { scroll-margin-top: 20px; }
+
+@media (max-width: 620px) {
+  .legal-top {
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    padding: 12px var(--m-gutter, 16px);
+    /* 避开 iPhone 刘海 */
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  }
+  .legal-top nav {
+    gap: 12px;
+    font-size: 12.5px;
+  }
+  .legal-top nav a { white-space: nowrap; }
+
+  .legal-main {
+    width: calc(100% - 28px);
+    margin: 26px auto 64px;
+  }
+  .legal-main h1 {
+    font-size: clamp(26px, 8vw, 32px);
+    line-height: 1.14;
+  }
+  .legal-main h2 {
+    margin-top: 30px;
+    margin-bottom: 10px;
+    /* 13px 的灰色小标签在手机上太弱，提到 15px 并加深，
+       让「1. 一句话原则」这种章节标题真正起到分隔作用 */
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: var(--ink);
+  }
+  .legal-main h3 {
+    margin-top: 20px;
+    font-size: 14px;
+    font-weight: 650;
+  }
+  .legal-body { font-size: 15px; line-height: 1.72; }
+  .legal-main li { margin: 6px 0; }
+  .legal-note { margin-top: 28px; padding: 12px 14px; }
+
+  /* 表格包一层横向滚动：三列表格在 320px 上一定放不下。
+     负外边距让滚动区贴到页面边缘，但要用 100% + box-sizing 兜住，
+     否则会撑出 2px 的横向溢出。 */
+  .legal-table-scroll {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 14px 0;
+    padding: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .legal-table-scroll table {
+    min-width: 460px;
+    margin: 0;
+  }
+}
+
+/* 320px 小屏：把表格再缩一点，确保首列可读 */
+@media (max-width: 400px) {
+  .legal-main { width: calc(100% - 24px); }
+  .legal-top { gap: 8px 10px; }
+  .legal-top nav { gap: 10px; font-size: 12px; }
+  .legal-toc a { padding: 5px 10px; font-size: 12.5px; }
+}
+

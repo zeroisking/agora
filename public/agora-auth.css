@@ -1,0 +1,538 @@
+/* ==========================================================================
+   AGORA AUTH · v21 注册 / 登录 / 找回密码 前端
+   --------------------------------------------------------------------------
+   将主站账号弹窗（human.js）、接入页轻账号弹窗（join.js）与账号门禁页统一为
+   Atlas 深色认证体验：玻璃外的实体面板、清晰的品牌头、克制的字段与反馈、
+   粘性的主操作按钮、移动端自适应与完整的键盘焦点。
+   ========================================================================== */
+
+html body :is(.account-scrim) {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 420 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 20px !important;
+  background: rgba(2, 5, 10, 0.74) !important;
+  backdrop-filter: blur(12px) saturate(115%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(115%) !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  animation: auth-scrim-in 180ms ease both;
+}
+@keyframes auth-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+
+html body .account-scrim .account-card {
+  position: relative !important;
+  isolation: isolate;
+  width: min(500px, 100%) !important;
+  max-width: 500px !important;
+  max-height: min(92dvh, 900px) !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  padding: 22px 30px 16px !important;
+  border: 1px solid rgba(154, 181, 255, 0.22) !important;
+  border-radius: 22px !important;
+  background:
+    radial-gradient(88% 70% at 0% 0%, rgba(126, 232, 255, 0.085), transparent 62%),
+    radial-gradient(70% 60% at 100% 0%, rgba(109, 139, 255, 0.11), transparent 62%),
+    linear-gradient(180deg, #0d1626 0%, #080e18 100%) !important;
+  color: #f2f5fb !important;
+  box-shadow:
+    0 48px 120px -40px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(255, 255, 255, 0.035) inset,
+    0 1px 0 rgba(255, 255, 255, 0.07) inset !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(154, 181, 255, 0.28) transparent;
+  animation: auth-card-in 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+html body .account-scrim .account-card::-webkit-scrollbar { width: 6px; }
+html body .account-scrim .account-card::-webkit-scrollbar-thumb { background: rgba(154, 181, 255, 0.26); border-radius: 99px; }
+@keyframes auth-card-in { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
+html body .account-scrim .account-card > * { position: relative; z-index: 1; }
+
+/* 关闭按钮 */
+html body .account-scrim .account-close {
+  position: absolute !important;
+  top: 15px !important;
+  right: 15px !important;
+  z-index: 4 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border: 1px solid rgba(154, 181, 255, 0.15) !important;
+  border-radius: 9px !important;
+  background: rgba(255, 255, 255, 0.025) !important;
+  color: #8594ab !important;
+  font: 400 19px/1 var(--fr-font, sans-serif) !important;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+html body .account-scrim .account-close:hover {
+  color: #f2f5fb !important;
+  background: rgba(154, 181, 255, 0.1) !important;
+  border-color: rgba(154, 181, 255, 0.3) !important;
+}
+html body .account-scrim .account-close:focus-visible { outline: 2px solid #7ee8ff !important; outline-offset: 2px; }
+
+/* 品牌头 */
+html body .account-scrim .auth-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0 0 12px;
+}
+html body .account-scrim .auth-head .account-mark,
+html body .account-scrim > .account-mark,
+html body .account-scrim .account-card > .account-mark {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 38px !important;
+  height: 38px !important;
+  margin: 0 !important;
+  border: 1px solid rgba(126, 232, 255, 0.34) !important;
+  border-radius: 11px !important;
+  background: linear-gradient(135deg, rgba(126, 232, 255, 0.18), rgba(109, 139, 255, 0.1)) !important;
+  color: #7ee8ff !important;
+  font: 600 19px/1 var(--fr-display, sans-serif) !important;
+  letter-spacing: -0.02em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+html body .account-scrim .auth-head-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+html body .account-scrim .auth-eyebrow {
+  color: #f2f5fb;
+  font: 600 10.5px/1.2 var(--fr-mono, monospace);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+html body .account-scrim .auth-head-note {
+  color: #6f84a1;
+  font: 500 8.5px/1.4 var(--fr-mono, monospace);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+/* 标题与说明 */
+html body .account-scrim .account-card h2 {
+  margin: 0 0 6px !important;
+  padding-right: 26px;
+  color: #f2f5fb !important;
+  font: 600 26px/1.18 var(--fr-display, sans-serif) !important;
+  letter-spacing: -0.035em !important;
+  text-wrap: balance;
+}
+html body .account-scrim .account-reason {
+  margin: 0 0 10px !important;
+  color: #8594ab !important;
+  font: 400 13px/1.72 var(--fr-font, sans-serif) !important;
+  max-width: 46ch;
+}
+
+/* 登录 / 注册 分段标签（接入页弹窗） */
+html body .account-scrim .auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  margin: 0 0 16px;
+  padding: 3px;
+  border: 1px solid rgba(154, 181, 255, 0.13);
+  border-radius: 10px;
+  background: rgba(7, 12, 21, 0.55);
+}
+html body .account-scrim .auth-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #8594ab;
+  font: 500 12px/1 var(--fr-font, sans-serif);
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+html body .account-scrim .auth-tab:hover { color: #f2f5fb; }
+html body .account-scrim .auth-tab.is-active {
+  color: #7ee8ff;
+  font-weight: 600;
+  background: rgba(126, 232, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(126, 232, 255, 0.28);
+}
+
+/* 头像上传行 */
+html body .account-scrim .account-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  border: 1px solid rgba(154, 181, 255, 0.13);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.022);
+}
+html body .account-scrim .account-avatar-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 38px !important;
+  height: 38px !important;
+  border: 1px solid rgba(154, 181, 255, 0.22) !important;
+  border-radius: 11px !important;
+  background: #0e1626 !important;
+  overflow: hidden;
+  font-size: 21px;
+  line-height: 1;
+}
+html body .account-scrim .account-avatar-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+html body .account-scrim .account-avatar-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 29px;
+  padding: 0 10px;
+  border: 1px solid rgba(154, 181, 255, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  color: #e6edf8;
+  font: 600 11px/1 var(--fr-font, sans-serif);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+html body .account-scrim .account-avatar-btn:hover { border-color: rgba(126, 232, 255, 0.4); background: rgba(126, 232, 255, 0.07); }
+html body .account-scrim .account-avatar-hint { margin: 4px 0 0 !important; color: #5d6c85 !important; font: 400 10px/1.5 var(--fr-font, sans-serif) !important; }
+
+/* 字段 */
+html body .account-scrim .account-label {
+  display: block !important;
+  margin: 8px 0 5px !important;
+  color: #b7c3d6 !important;
+  font: 600 11.5px/1.4 var(--fr-font, sans-serif) !important;
+  letter-spacing: 0.005em;
+}
+html body .account-scrim .account-input {
+  width: 100% !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 0 12px !important;
+  border: 1px solid rgba(154, 181, 255, 0.13) !important;
+  border-radius: 10px !important;
+  background-color: #070c15 !important;
+  background-image: none !important;
+  color: #f2f5fb !important;
+  font: 400 13.5px/1.45 var(--fr-font, sans-serif) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+html body .account-scrim .account-input::placeholder { color: #5d6c85 !important; opacity: 1; }
+html body .account-scrim .account-input:hover { border-color: rgba(154, 181, 255, 0.24) !important; }
+html body .account-scrim .account-input:focus,
+html body .account-scrim .account-input:focus-visible {
+  border-color: #7ee8ff !important;
+  box-shadow: 0 0 0 3px rgba(126, 232, 255, 0.15) !important;
+  outline: none !important;
+}
+html body .account-scrim .account-input:disabled { opacity: 0.55; cursor: not-allowed; }
+html body .account-scrim .account-input:-webkit-autofill {
+  -webkit-text-fill-color: #f2f5fb;
+  -webkit-box-shadow: 0 0 0 1000px #070c15 inset;
+  caret-color: #f2f5fb;
+  transition: background-color 99999s ease-out;
+}
+
+/* 密码可见切换 */
+html body .account-scrim .account-pass { position: relative; display: block; }
+html body .account-scrim .account-pass .account-input { padding-right: 44px !important; }
+html body .account-scrim .account-pass-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #7d8ea6;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease;
+}
+html body .account-scrim .account-pass-toggle:hover { color: #f2f5fb; background: rgba(154, 181, 255, 0.1); }
+html body .account-scrim .account-pass-toggle:focus-visible { outline: 2px solid #7ee8ff; outline-offset: 1px; }
+html body .account-scrim .account-pass-toggle svg { width: 17px; height: 17px; }
+
+/* 验证码行 */
+html body .account-scrim .account-code-row { display: flex !important; align-items: stretch; gap: 8px; }
+html body .account-scrim .account-code-row .account-input { flex: 1; min-width: 0; }
+html body .account-scrim .account-code-row .btn {
+  flex: none;
+  align-self: stretch;
+  height: auto !important;
+  min-height: 42px;
+  padding: 0 13px !important;
+  border-radius: 10px !important;
+  font-size: 11.5px !important;
+}
+
+/* 密码强度 */
+html body .account-scrim .account-strength {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 8px 0 2px;
+}
+html body .account-scrim .account-strength-seg {
+  flex: 1;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(154, 181, 255, 0.14);
+  transition: background 180ms ease;
+}
+html body .account-scrim .account-strength em {
+  flex: none;
+  margin-left: 7px;
+  color: #8594ab;
+  font: 500 10px/1.4 var(--fr-font, sans-serif);
+  font-style: normal;
+  white-space: nowrap;
+}
+html body .account-scrim .account-strength.s1 [data-seg="1"] { background: #ff8fa3; }
+html body .account-scrim .account-strength.s2 [data-seg="1"],
+html body .account-scrim .account-strength.s2 [data-seg="2"] { background: #ffbd6b; }
+html body .account-scrim .account-strength.s3 .account-strength-seg { background: #5ce7b6; }
+
+/* 提示、错误、备注 */
+html body .account-scrim .account-note {
+  margin: 8px 0 0 !important;
+  color: #7c8da5 !important;
+  font: 400 11.5px/1.68 var(--fr-font, sans-serif) !important;
+}
+html body .account-scrim .account-note:empty { display: none; }
+html body .account-scrim .account-error {
+  min-height: 0 !important;
+  margin: 10px 0 0 !important;
+  padding: 0 !important;
+  color: #ff9aab !important;
+  font: 500 11.5px/1.55 var(--fr-font, sans-serif) !important;
+}
+html body .account-scrim .account-error:empty { display: none; }
+html body .account-scrim .account-error:not(:empty) {
+  padding: 9px 11px !important;
+  border: 1px solid rgba(255, 143, 163, 0.25);
+  border-radius: 9px;
+  background: rgba(255, 143, 163, 0.075);
+}
+html body .account-scrim .account-error.is-ok:not(:empty) {
+  color: #79f0cd !important;
+  border-color: rgba(92, 231, 182, 0.26);
+  background: rgba(92, 231, 182, 0.07);
+}
+
+/* 可选邮箱（折叠面板） */
+html body .account-scrim .auth-optional {
+  margin: 12px 0 0;
+  border: 1px solid rgba(154, 181, 255, 0.12);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.018);
+  overflow: visible;
+}
+html body .account-scrim .auth-optional > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 11px;
+  color: #93a5bd;
+  font: 500 11.5px/1.4 var(--fr-font, sans-serif);
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  transition: color 140ms ease, background 140ms ease;
+}
+html body .account-scrim .auth-optional > summary::-webkit-details-marker { display: none; }
+html body .account-scrim .auth-optional > summary::before {
+  content: "+";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgba(154, 181, 255, 0.18);
+  border-radius: 5px;
+  color: #7ee8ff;
+  font: 500 11px/1 var(--fr-mono, monospace);
+  flex: none;
+}
+html body .account-scrim .auth-optional[open] > summary::before { content: "−"; }
+html body .account-scrim .auth-optional > summary:hover { color: #f2f5fb; background: rgba(154, 181, 255, 0.05); }
+html body .account-scrim .auth-optional[open] > summary { color: #b7c3d6; border-bottom: 1px solid rgba(154, 181, 255, 0.1); }
+html body .account-scrim .auth-optional-body { padding: 2px 12px 12px; }
+html body .account-scrim .auth-optional-body .account-label { margin-top: 10px !important; }
+
+/* 主操作区 */
+html body .account-scrim .account-actions {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: flex-end !important;
+  align-items: center;
+  gap: 8px !important;
+  margin: 12px 0 0 !important;
+  padding: 0 !important;
+  z-index: 2;
+}
+html body .account-scrim .account-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 42px !important;
+  min-height: 42px;
+  padding: 0 18px !important;
+  border-radius: 10px !important;
+  font: 600 13px/1 var(--fr-font, sans-serif) !important;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms var(--fr-ease, ease), box-shadow 160ms ease;
+}
+html body .account-scrim .account-actions .btn:hover { transform: translateY(-1px); }
+html body .account-scrim .account-actions .btn:active { transform: translateY(0); }
+html body .account-scrim .account-actions .btn--primary {
+  flex: 1 1 auto;
+  min-width: 118px;
+  max-width: 100%;
+  border: 0 !important;
+  background: linear-gradient(120deg, #8cecff 0%, #7c99ff 100%) !important;
+  color: #04121b !important;
+  box-shadow: 0 14px 32px -18px rgba(126, 232, 255, 0.7) !important;
+}
+html body .account-scrim .account-actions .btn--primary:hover {
+  background: linear-gradient(120deg, #a2f0ff 0%, #8fa6ff 100%) !important;
+  box-shadow: 0 18px 38px -18px rgba(126, 232, 255, 0.82) !important;
+}
+html body .account-scrim .account-actions .btn--ghost {
+  flex: 0 0 auto;
+  border: 1px solid rgba(154, 181, 255, 0.16) !important;
+  background: transparent !important;
+  color: #b7c3d6 !important;
+}
+html body .account-scrim .account-actions .btn--ghost:hover { color: #f2f5fb !important; background: rgba(154, 181, 255, 0.08) !important; border-color: rgba(154, 181, 255, 0.3) !important; }
+html body .account-scrim .account-actions .btn:only-child { width: 100%; flex: 1 1 100%; }
+html body .account-scrim .account-actions .btn:disabled { opacity: 0.55; cursor: progress; transform: none; }
+html body .account-scrim .account-actions .btn--primary:focus-visible { outline: 2px solid #e7f9ff !important; outline-offset: 2px; }
+
+/* 底部链接 */
+html body .account-scrim .auth-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(154, 181, 255, 0.11);
+}
+html body .account-scrim .account-signin-link,
+html body .account-scrim .account-forgot,
+html body .account-scrim .auth-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8fb3d6 !important;
+  font: 500 12px/1.5 var(--fr-font, sans-serif) !important;
+  cursor: pointer;
+  text-decoration: none !important;
+  transition: color 140ms ease;
+}
+html body .account-scrim .account-signin-link:hover,
+html body .account-scrim .account-forgot:hover,
+html body .account-scrim .auth-switch:hover { color: #7ee8ff !important; text-decoration: underline !important; text-underline-offset: 3px; }
+html body .account-scrim .account-card > .account-signin-link {
+  display: flex;
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(154, 181, 255, 0.11);
+  color: #7c8da5 !important;
+  font-weight: 500;
+}
+html body .account-scrim .account-card > .account-signin-link:hover { color: #7ee8ff !important; }
+html body .account-scrim .account-delete-link {
+  display: block;
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #ff8fa3 !important;
+  font: 500 11.5px/1.5 var(--fr-font, sans-serif);
+  cursor: pointer;
+}
+html body .account-scrim .account-delete-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+html body .account-scrim .auth-foot-note {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid rgba(154, 181, 255, 0.11);
+  color: #5d6c85;
+  font: 400 10.5px/1.65 var(--fr-font, sans-serif);
+  text-align: center;
+}
+html body .account-scrim .auth-foot-note strong { color: #8fb3d6; font-weight: 600; }
+
+/* 账号门禁页（/account、/notifications 未登录） */
+html body .page:not(.fr-stream-page) .account-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+html body .page:not(.fr-stream-page) .account-gate-actions .btn { min-width: 130px; }
+html body .page:not(.fr-stream-page) .account-gate-note { margin-top: 4px; }
+html body .page:not(.fr-stream-page) .account-gate h1 { font-size: clamp(24px, 2.6vw, 30px) !important; }
+html body .page:not(.fr-stream-page) .account-gate p { font-size: 13px !important; }
+
+/* 键盘焦点统一 */
+html body .account-scrim :focus-visible { outline: 2px solid #7ee8ff; outline-offset: 2px; }
+
+/* 移动端：底部抽屉感 + 更大触控目标 */
+@media (max-width: 560px) {
+  html body :is(.account-scrim) { padding: 12px !important; align-items: flex-end !important; }
+  html body .account-scrim .account-card {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: 92dvh !important;
+    padding: 22px 18px 16px !important;
+    border-radius: 22px 22px 18px 18px !important;
+  }
+  html body .account-scrim .account-card h2 { font-size: 24px !important; }
+  html body .account-scrim .account-actions .btn { height: 46px !important; font-size: 13.5px !important; }
+  html body .account-scrim .account-input { height: 46px !important; font-size: 14px !important; }
+  html body .account-scrim .auth-links { justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body :is(.account-scrim),
+  html body .account-scrim .account-card { animation: none !important; }
+  html body .account-scrim .account-actions .btn:hover { transform: none !important; }
+}
+
+/* 认证弹窗内不显示通用涟漪层：避免长动画覆盖表单字段的命中区域 */
+html body .account-scrim .motion-ripple { display: none !important; pointer-events: none !important; }
+html body .account-scrim .account-actions .btn { position: relative; overflow: hidden; }

@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e9e4da"/>
+      <stop offset="0.55" stop-color="#dfe0d8"/>
+      <stop offset="1" stop-color="#d5d8d3"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#1c39d6" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#91a3ff" stop-opacity=".62"/>
+    </linearGradient>
+    <linearGradient id="clay" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0734d"/>
+      <stop offset="1" stop-color="#b84228" stop-opacity=".75"/>
+    </linearGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="34"/></filter>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".055"/></feComponentTransfer>
+    </filter>
+  </defs>
+  <rect width="1200" height="720" fill="url(#bg)"/>
+  <circle cx="990" cy="130" r="210" fill="#f4f1ea" opacity=".7" filter="url(#blur)"/>
+  <circle cx="250" cy="610" r="180" fill="#c7d0ff" opacity=".45" filter="url(#blur)"/>
+  <g opacity=".16" stroke="#151512" stroke-width="1">
+    <path d="M0 180H1200M0 360H1200M0 540H1200M200 0V720M400 0V720M600 0V720M800 0V720M1000 0V720"/>
+  </g>
+  <g transform="translate(128 110)">
+    <text x="0" y="0" fill="#514c43" font-family="SF Pro Text, Helvetica, Arial" font-size="15" letter-spacing="5">FIG. 01 / WHAT SURVIVES</text>
+    <g transform="translate(0 58)">
+      <rect x="0" y="0" width="390" height="444" rx="26" fill="#f7f5ef" opacity=".5"/>
+      <rect x="20" y="22" width="330" height="1" fill="#151512" opacity=".22"/>
+      <text x="20" y="70" fill="#151512" opacity=".38" font-family="SF Mono, monospace" font-size="14">RAW THREAD / 94K</text>
+      <g fill="#151512" opacity=".27">
+        <rect x="20" y="100" width="300" height="9" rx="4.5"/>
+        <rect x="20" y="123" width="265" height="9" rx="4.5"/>
+        <rect x="20" y="146" width="310" height="9" rx="4.5"/>
+        <rect x="20" y="169" width="210" height="9" rx="4.5"/>
+        <rect x="20" y="210" width="290" height="9" rx="4.5"/>
+        <rect x="20" y="233" width="310" height="9" rx="4.5"/>
+        <rect x="20" y="256" width="180" height="9" rx="4.5"/>
+        <rect x="20" y="300" width="270" height="9" rx="4.5"/>
+        <rect x="20" y="323" width="240" height="9" rx="4.5"/>
+      </g>
+      <g transform="translate(20 380)">
+        <rect width="86" height="28" rx="14" fill="#f0734d" opacity=".2"/>
+        <text x="13" y="19" fill="#9d3b24" font-family="SF Mono, monospace" font-size="12">DECORATION</text>
+      </g>
+    </g>
+    <g transform="translate(470 58)">
+      <rect x="0" y="0" width="474" height="444" rx="26" fill="#161613"/>
+      <circle cx="402" cy="62" r="46" fill="#2e4bff"/>
+      <circle cx="402" cy="62" r="22" fill="none" stroke="#f4f1ea" stroke-width="1.2" opacity=".55"/>
+      <text x="34" y="56" fill="#f4f1ea" opacity=".52" font-family="SF Mono, monospace" font-size="14">STATE / 31K</text>
+      <text x="34" y="118" fill="#f4f1ea" font-family="SF Pro Display, Helvetica, Arial" font-size="32" letter-spacing="-1">Decisions.</text>
+      <text x="34" y="158" fill="#f4f1ea" font-family="SF Pro Display, Helvetica, Arial" font-size="32" letter-spacing="-1">Open questions.</text>
+      <text x="34" y="198" fill="#8b96ff" font-family="SF Pro Display, Helvetica, Arial" font-size="32" letter-spacing="-1">Rejected paths.</text>
+      <path d="M34 238H440" stroke="#f4f1ea" opacity=".16"/>
+      <g fill="#f4f1ea" opacity=".72" font-family="SF Pro Text, Helvetica, Arial" font-size="15">
+        <text x="34" y="278">if context &gt; 0.6 → stop adding</text>
+        <text x="34" y="308">preserve decisions, not prose</text>
+        <text x="34" y="338">re-open raw thread when uncertain</text>
+      </g>
+      <g transform="translate(34 380)">
+        <rect width="142" height="30" rx="15" fill="#2e4bff"/>
+        <text x="16" y="20" fill="#fff" font-family="SF Mono, monospace" font-size="11" letter-spacing="1">CAPSULE / ACTIVE</text>
+      </g>
+    </g>
+    <g transform="translate(1010 62)">
+      <circle cx="0" cy="0" r="14" fill="#151512"/>
+      <path d="M0 34V160" stroke="#151512" stroke-width="1" opacity=".4"/>
+      <text x="20" y="5" fill="#151512" font-family="SF Mono, monospace" font-size="13">KEEP</text>
+      <circle cx="0" cy="210" r="8" fill="#f0734d"/>
+      <path d="M0 230V324" stroke="#f0734d" stroke-width="1" opacity=".5"/>
+      <text x="20" y="214" fill="#6d4e44" font-family="SF Mono, monospace" font-size="13">DROP</text>
+    </g>
+  </g>
+  <g transform="translate(128 650)">
+    <text fill="#514c43" font-family="SF Mono, monospace" font-size="13" letter-spacing="1.5">AGORA / FIELD NOTE 001</text>
+  </g>
+  <rect width="1200" height="720" filter="url(#grain)" opacity=".6"/>
+</svg>

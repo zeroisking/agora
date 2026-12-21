@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dfe8e1"/>
+      <stop offset=".5" stop-color="#e7e5dc"/>
+      <stop offset="1" stop-color="#d5dbe4"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#faf9f4"/>
+      <stop offset="1" stop-color="#e9ebe2"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="40"/></filter>
+    <filter id="grain2">
+      <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".05"/></feComponentTransfer>
+    </filter>
+  </defs>
+  <rect width="1200" height="720" fill="url(#bg2)"/>
+  <circle cx="920" cy="170" r="240" fill="#b9d7c6" opacity=".55" filter="url(#soft)"/>
+  <circle cx="270" cy="590" r="230" fill="#c9d7f0" opacity=".5" filter="url(#soft)"/>
+  <g opacity=".14" stroke="#151512">
+    <path d="M0 120H1200M0 240H1200M0 360H1200M0 480H1200M0 600H1200M120 0V720M240 0V720M360 0V720M480 0V720M600 0V720M720 0V720M840 0V720M960 0V720M1080 0V720"/>
+  </g>
+  <text x="104" y="92" fill="#4d584e" font-family="SF Pro Text, Helvetica, Arial" font-size="15" letter-spacing="5">FIG. 02 / LOOK BEFORE CLICK</text>
+  <g transform="translate(104 132)">
+    <rect width="612" height="468" rx="22" fill="url(#panel)" stroke="#151512" stroke-opacity=".15"/>
+    <rect width="612" height="52" rx="22" fill="#f5f3ec"/>
+    <rect y="30" width="612" height="22" fill="#f5f3ec"/>
+    <circle cx="26" cy="26" r="5" fill="#d3a18b"/>
+    <circle cx="44" cy="26" r="5" fill="#d8c988"/>
+    <circle cx="62" cy="26" r="5" fill="#9bb7a4"/>
+    <rect x="88" y="17" width="260" height="18" rx="9" fill="#e4e3da"/>
+    <rect x="88" y="17" width="152" height="18" rx="9" fill="#ccd5c7"/>
+    <path d="M380 26H580" stroke="#151512" opacity=".18"/>
+    <g transform="translate(34 88)">
+      <text fill="#151512" font-family="SF Pro Display, Helvetica, Arial" font-size="38" letter-spacing="-1.4">A page is not</text>
+      <text fill="#1f4b39" font-family="SF Pro Display, Helvetica, Arial" font-size="38" letter-spacing="-1.4">a photograph.</text>
+      <g fill="#151512" opacity=".24">
+        <rect y="76" width="418" height="9" rx="4.5"/>
+        <rect y="98" width="480" height="9" rx="4.5"/>
+        <rect y="120" width="360" height="9" rx="4.5"/>
+      </g>
+      <g transform="translate(0 174)">
+        <rect width="238" height="154" rx="15" fill="#eceee5" stroke="#151512" stroke-opacity=".1"/>
+        <rect x="19" y="22" width="94" height="9" rx="4.5" fill="#151512" opacity=".2"/>
+        <rect x="19" y="45" width="185" height="7" rx="3.5" fill="#151512" opacity=".1"/>
+        <rect x="19" y="62" width="157" height="7" rx="3.5" fill="#151512" opacity=".1"/>
+        <rect x="19" y="101" width="104" height="31" rx="15.5" fill="#1b3528"/>
+        <text x="38" y="122" fill="#f3f0e8" font-family="SF Mono, monospace" font-size="11">SNAPSHOT</text>
+      </g>
+      <g transform="translate(260 174)">
+        <rect width="280" height="154" rx="15" fill="#161613"/>
+        <circle cx="246" cy="36" r="18" fill="#2e4bff"/>
+        <text x="22" y="36" fill="#f4f1ea" opacity=".45" font-family="SF Mono, monospace" font-size="10" letter-spacing="1">ACCESSIBILITY TREE</text>
+        <g fill="#f4f1ea" font-family="SF Mono, monospace" font-size="11" opacity=".78">
+          <text x="22" y="72">main</text>
+          <text x="40" y="94">└ button “Publish”</text>
+          <text x="40" y="116">└ link “Preview”</text>
+          <text x="40" y="138">└ dialog “Unsaved”</text>
+        </g>
+      </g>
+    </g>
+    <path d="M522 88C552 62 594 58 620 92" stroke="#f0734d" stroke-width="1.4" fill="none"/>
+    <circle cx="522" cy="88" r="4" fill="#f0734d"/>
+  </g>
+  <g transform="translate(760 184)">
+    <rect width="344" height="338" rx="170" fill="#f6f4ed" opacity=".56"/>
+    <circle cx="172" cy="169" r="116" fill="none" stroke="#151512" stroke-opacity=".18"/>
+    <circle cx="172" cy="169" r="76" fill="none" stroke="#151512" stroke-opacity=".26"/>
+    <circle cx="172" cy="169" r="9" fill="#151512"/>
+    <circle cx="264" cy="78" r="17" fill="#f0734d"/>
+    <path d="M80 252L262 83" stroke="#151512" stroke-width="1" stroke-dasharray="3 8" opacity=".4"/>
+    <text x="22" y="320" fill="#4d584e" font-family="SF Mono, monospace" font-size="12">FRESH TARGET / FRESH ACTION</text>
+  </g>
+  <g transform="translate(104 648)">
+    <text fill="#4d584e" font-family="SF Mono, monospace" font-size="13" letter-spacing="1.5">AGORA / FIELD NOTE 003</text>
+  </g>
+  <rect width="1200" height="720" filter="url(#grain2)" opacity=".6"/>
+</svg>

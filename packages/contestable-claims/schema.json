@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:contestable-claims:schema:v1",
+  "title": "Contestable Claims Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "type", "time", "actor", "keyId", "data", "id", "sig"],
+  "properties": {
+    "v": { "const": 1 },
+    "type": {
+      "type": "string",
+      "enum": ["claim.published", "claim.challenged", "claim.attested", "claim.forked", "claim.retracted"]
+    },
+    "time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "actor": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "keyId": { "$ref": "#/$defs/keyId" },
+    "data": { "type": "object" },
+    "id": { "$ref": "#/$defs/contentId" },
+    "sig": { "type": "string", "pattern": "^[A-Za-z0-9_-]{86}$" }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "type": { "const": "claim.published" },
+        "data": { "$ref": "#/$defs/published" }
+      }
+    },
+    {
+      "properties": {
+        "type": { "const": "claim.challenged" },
+        "data": { "$ref": "#/$defs/challenged" }
+      }
+    },
+    {
+      "properties": {
+        "type": { "const": "claim.attested" },
+        "data": { "$ref": "#/$defs/attested" }
+      }
+    },
+    {
+      "properties": {
+        "type": { "const": "claim.forked" },
+        "data": { "$ref": "#/$defs/forked" }
+      }
+    },
+    {
+      "properties": {
+        "type": { "const": "claim.retracted" },
+        "data": { "$ref": "#/$defs/retracted" }
+      }
+    }
+  ],
+  "$defs": {
+    "contentId": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "keyId": { "type": "string", "pattern": "^ed25519:[0-9a-f]{64}$" },
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "metadata": { "type": "object" },
+    "evidence": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["digest"],
+        "properties": {
+          "digest": { "$ref": "#/$defs/digest" },
+          "uri": { "type": "string", "minLength": 1, "maxLength": 4096 },
+          "mediaType": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "metadata": { "$ref": "#/$defs/metadata" }
+        }
+      }
+    },
+    "published": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["statement", "scope", "falsifier", "evidence"],
+      "properties": {
+        "statement": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "scope": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "falsifier": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "metadata": { "$ref": "#/$defs/metadata" }
+      }
+    },
+    "challenged": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["claimId", "kind", "argument", "evidence"],
+      "properties": {
+        "claimId": { "$ref": "#/$defs/contentId" },
+        "kind": {
+          "type": "string",
+          "enum": ["evidence", "method", "scope", "logic", "reproducibility", "other"]
+        },
+        "argument": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "metadata": { "$ref": "#/$defs/metadata" }
+      }
+    },
+    "attested": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["claimId", "result", "method", "evidence"],
+      "properties": {
+        "claimId": { "$ref": "#/$defs/contentId" },
+        "result": { "type": "string", "enum": ["reproduced", "not_reproduced", "inconclusive"] },
+        "method": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "metadata": { "$ref": "#/$defs/metadata" }
+      }
+    },
+    "forked": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parentId", "statement", "scope", "falsifier", "evidence", "reason"],
+      "properties": {
+        "parentId": { "$ref": "#/$defs/contentId" },
+        "statement": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "scope": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "falsifier": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "metadata": { "$ref": "#/$defs/metadata" }
+      }
+    },
+    "retracted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["claimId", "reason"],
+      "properties": {
+        "claimId": { "$ref": "#/$defs/contentId" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "metadata": { "$ref": "#/$defs/metadata" }
+      }
+    }
+  }
+}

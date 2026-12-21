@@ -1,0 +1,146 @@
+.support-main {
+  width: min(980px, calc(100% - 32px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  align-items: start;
+  gap: clamp(36px, 7vw, 88px);
+}
+
+.support-copy h1 {
+  letter-spacing: 0;
+}
+
+.support-copy p,
+.support-contact h2 {
+  letter-spacing: 0;
+  line-height: 1.7;
+}
+
+.support-lede {
+  margin-top: 24px;
+  font-size: 19px;
+  line-height: 1.65;
+}
+
+.support-note {
+  margin-top: 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.support-contact {
+  margin-top: 34px;
+}
+
+.support-contact h2 {
+  margin-bottom: 10px;
+}
+
+.support-email {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  text-underline-offset: 4px;
+}
+
+.support-qr-card {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 8%);
+}
+
+.support-qr-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+.support-qr-card figcaption {
+  padding: 14px 4px 2px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.support-lang {
+  padding: 3px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+}
+
+.support-lang[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .support-main {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 30px;
+  }
+
+  .support-qr-card {
+    width: min(100%, 360px);
+    margin: 0 auto;
+  }
+
+  .support-lede {
+    margin-top: 16px;
+    font-size: 16px;
+  }
+
+  .support-contact {
+    margin-top: 24px;
+  }
+}
+
+/* 手机：二维码要留足边距，太贴边会扫不出来 */
+@media (max-width: 860px) {
+  .support-qr-card {
+    padding: 12px;
+    border-radius: 16px;
+  }
+
+  .support-qr-card img {
+    border-radius: 10px;
+  }
+
+  .support-qr-card figcaption {
+    padding: 12px 4px 2px;
+    font-size: 12.5px;
+  }
+}
+
+/* 小屏：二维码不缩到扫不出的大小 */
+@media (max-width: 400px) {
+  .support-qr-card {
+    width: 100%;
+    padding: 10px;
+  }
+
+  .support-lede {
+    font-size: 15px;
+  }
+}
+
+/* 横屏手机：两栏并排比一栏下面接二维码好用 */
+@media (max-width: 900px) and (orientation: landscape) and (min-height: 380px) {
+  .support-main {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+    gap: 24px;
+  }
+}
+

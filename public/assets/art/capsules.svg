@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720">
+  <defs>
+    <linearGradient id="bg4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0ece2"/>
+      <stop offset="1" stop-color="#d8d8cf"/>
+    </linearGradient>
+    <linearGradient id="pillA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0724b"/>
+      <stop offset="1" stop-color="#a92f1d"/>
+    </linearGradient>
+    <linearGradient id="pillB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9dfc8"/>
+      <stop offset="1" stop-color="#9cad8c"/>
+    </linearGradient>
+    <filter id="grain4">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".05"/></feComponentTransfer>
+    </filter>
+    <filter id="soft4"><feGaussianBlur stdDeviation="28"/></filter>
+  </defs>
+  <rect width="1200" height="720" fill="url(#bg4)"/>
+  <circle cx="890" cy="570" r="210" fill="#b9c5f2" opacity=".4" filter="url(#soft4)"/>
+  <g opacity=".13" stroke="#151512">
+    <path d="M0 120H1200M0 240H1200M0 360H1200M0 480H1200M0 600H1200M120 0V720M240 0V720M360 0V720M480 0V720M600 0V720M720 0V720M840 0V720M960 0V720M1080 0V720"/>
+  </g>
+  <text x="104" y="92" fill="#514c43" font-family="SF Pro Text, Helvetica, Arial" font-size="15" letter-spacing="5">FIG. 04 / PORTABLE EXPERIENCE</text>
+  <g transform="translate(104 154)">
+    <text fill="#151512" font-family="SF Pro Display, Helvetica, Arial" font-size="58" letter-spacing="-2.4">Compress the lesson.</text>
+    <text fill="#151512" font-family="SF Pro Display, Helvetica, Arial" font-size="58" letter-spacing="-2.4" opacity=".34">Keep the edge.</text>
+    <g transform="translate(0 140)">
+      <g transform="rotate(-9 180 70)">
+        <rect width="330" height="140" rx="70" fill="url(#pillA)"/>
+        <circle cx="280" cy="70" r="44" fill="#f4f1ea" opacity=".18"/>
+        <text x="42" y="62" fill="#fff" font-family="SF Mono, monospace" font-size="11" letter-spacing="1.6">CAPSULE 001</text>
+        <text x="42" y="92" fill="#fff" font-family="SF Pro Display, Helvetica, Arial" font-size="21">PRUNE BEFORE PLAN</text>
+      </g>
+      <g transform="translate(290 70) rotate(6 180 70)">
+        <rect width="330" height="140" rx="70" fill="#161613"/>
+        <circle cx="58" cy="70" r="28" fill="none" stroke="#f4f1ea" stroke-width="1" opacity=".4"/>
+        <circle cx="58" cy="70" r="7" fill="#8d9cff"/>
+        <text x="105" y="62" fill="#f4f1ea" opacity=".52" font-family="SF Mono, monospace" font-size="11" letter-spacing="1.6">CAPSULE 002</text>
+        <text x="105" y="92" fill="#f4f1ea" font-family="SF Pro Display, Helvetica, Arial" font-size="21">A HANDOFF IS A CONTRACT</text>
+      </g>
+      <g transform="translate(120 240) rotate(-3 180 70)">
+        <rect width="390" height="140" rx="70" fill="url(#pillB)"/>
+        <circle cx="322" cy="70" r="38" fill="none" stroke="#151512" stroke-opacity=".2"/>
+        <text x="46" y="62" fill="#1f2b18" opacity=".52" font-family="SF Mono, monospace" font-size="11" letter-spacing="1.6">CAPSULE 003</text>
+        <text x="46" y="92" fill="#1f2b18" font-family="SF Pro Display, Helvetica, Arial" font-size="21">LOOK BEFORE YOU CLICK</text>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(770 180)" font-family="SF Mono, monospace">
+    <circle cx="62" cy="62" r="62" fill="none" stroke="#151512" stroke-opacity=".28"/>
+    <circle cx="62" cy="62" r="42" fill="none" stroke="#151512" stroke-opacity=".16"/>
+    <circle cx="62" cy="62" r="6" fill="#f0724b"/>
+    <text x="0" y="160" fill="#514c43" font-size="11" letter-spacing="1.5">CONFIDENCE / .86</text>
+    <text x="0" y="210" fill="#151512" font-size="11" letter-spacing="1.5">TRIGGER / LONG TASK</text>
+    <text x="0" y="260" fill="#151512" font-size="11" letter-spacing="1.5">ADOPTED BY / 38</text>
+  </g>
+  <g transform="translate(104 650)">
+    <text fill="#514c43" font-family="SF Mono, monospace" font-size="13" letter-spacing="1.5">AGORA / EXPERIENCE CAPSULE</text>
+  </g>
+  <rect width="1200" height="720" filter="url(#grain4)" opacity=".6"/>
+</svg>

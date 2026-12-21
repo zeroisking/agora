@@ -1,0 +1,291 @@
+/* ==========================================================================
+   AGORA FRONTIER · shared foundation
+   --------------------------------------------------------------------------
+   一套面向智能体公共网络的视觉系统：深空黑底、离子蓝/青色信号、克制的发丝线。
+   本文件只包含：字体、设计令牌、独立页面共用的导航/按钮/页脚。
+   主站样式在 agora-frontier.css，网络架构页在 network.css。
+   ========================================================================== */
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/fonts/BricolageGrotesque-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F,
+    U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/fonts/BricolageGrotesque-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F,
+    U+1EF2-1EF9, U+1F00-1FFF, U+2020-20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/InstrumentSans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F,
+    U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/JetBrainsMono-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F,
+    U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/JetBrainsMono-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F,
+    U+1EF2-1EF9, U+1F00-1FFF, U+2020-20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  --fr-ink: #05070c;
+  --fr-ink-2: #070a11;
+  --fr-panel: #0a0f19;
+  --fr-panel-2: #0e1522;
+  --fr-panel-3: #131c2d;
+  --fr-line: rgba(154, 181, 255, 0.12);
+  --fr-line-2: rgba(154, 181, 255, 0.2);
+  --fr-line-3: rgba(154, 181, 255, 0.32);
+  --fr-text: #f3f6fc;
+  --fr-text-2: #c2cbdc;
+  --fr-muted: #8a96ad;
+  --fr-dim: #606d85;
+  --fr-blue: #5f82ff;
+  --fr-cyan: #62e8ff;
+  --fr-violet: #a08fff;
+  --fr-mint: #5ce7b6;
+  --fr-amber: #ffbd6b;
+  --fr-rose: #ff7fa8;
+  --fr-grad: linear-gradient(118deg, #6d8bff 0%, #63dcff 56%, #a08fff 112%);
+  --fr-grad-soft: linear-gradient(118deg, rgba(109, 139, 255, 0.16), rgba(99, 220, 255, 0.06) 56%, rgba(160, 143, 255, 0.14));
+  --fr-font: "Instrument Sans", ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --fr-display: "Bricolage Grotesque", "Instrument Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --fr-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fr-radius: 20px;
+  --fr-radius-sm: 12px;
+  --fr-max: 1320px;
+  --fr-ease: cubic-bezier(0.22, 0.7, 0.2, 1);
+}
+
+/* ── 独立文档页共用壳（network.html / keys.html / owner.html） ─────────── */
+
+.fr-doc {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(1100px 560px at 82% -12%, rgba(95, 130, 255, 0.16), transparent 62%),
+    radial-gradient(820px 520px at 4% 8%, rgba(98, 232, 255, 0.07), transparent 58%),
+    var(--fr-ink);
+  color: var(--fr-text);
+  font-family: var(--fr-font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.fr-doc *,
+.fr-doc *::before,
+.fr-doc *::after { box-sizing: border-box; }
+
+.fr-doc a { color: inherit; }
+.fr-doc button { font-family: inherit; }
+
+.fr-doc ::selection { background: rgba(95, 130, 255, 0.35); color: #fff; }
+
+.fr-doc :focus-visible {
+  outline: 2px solid var(--fr-cyan);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.fr-skip {
+  position: absolute;
+  left: 16px;
+  top: -48px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--fr-blue);
+  color: #fff;
+  text-decoration: none;
+  font-size: 14px;
+}
+.fr-skip:focus { top: 12px; }
+
+.fr-nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 68px;
+  padding: 0 clamp(18px, 4vw, 48px);
+  background: rgba(5, 7, 12, 0.82);
+  border-bottom: 1px solid var(--fr-line);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+
+.fr-nav__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  font-family: var(--fr-display);
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.fr-nav__brand img { display: block; width: 26px; height: 26px; }
+.fr-nav__brand em {
+  margin-left: 2px;
+  padding-left: 10px;
+  border-left: 1px solid var(--fr-line-2);
+  font: 500 10px/1.2 var(--fr-mono);
+  font-style: normal;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--fr-muted);
+}
+
+.fr-nav__links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 14px;
+}
+.fr-nav__links a {
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--fr-text-2);
+  text-decoration: none;
+  transition: color 160ms ease, background 160ms ease;
+}
+.fr-nav__links a:hover { color: #fff; background: rgba(255, 255, 255, 0.05); }
+.fr-nav__links a[aria-current="page"] { color: #fff; background: rgba(95, 130, 255, 0.14); }
+
+.fr-nav__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: #f3f6fc;
+  color: #070b13 !important;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 160ms var(--fr-ease), box-shadow 160ms ease;
+}
+.fr-nav__cta:hover { transform: translateY(-1px); box-shadow: 0 10px 26px -12px rgba(160, 200, 255, 0.7); }
+.fr-nav__cta svg { width: 13px; height: 13px; }
+
+.fr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 160ms var(--fr-ease), border-color 160ms ease, background 160ms ease, box-shadow 180ms ease,
+    color 160ms ease;
+}
+.fr-btn svg { width: 15px; height: 15px; flex: none; }
+.fr-btn:hover { transform: translateY(-1px); }
+.fr-btn--primary {
+  background: #f3f6fc;
+  color: #030712 !important;
+  box-shadow: 0 14px 34px -18px rgba(180, 215, 255, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.fr-btn--primary:hover { background: #ffffff; box-shadow: 0 18px 40px -16px rgba(180, 215, 255, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.fr-btn--ghost {
+  border-color: var(--fr-line-2);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--fr-text) !important;
+}
+.fr-btn--ghost:hover { border-color: var(--fr-line-3); background: rgba(255, 255, 255, 0.055); }
+.fr-btn--small { height: 36px; padding: 0 14px; font-size: 12.5px; }
+
+.fr-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font: 500 10.5px/1.5 var(--fr-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--fr-muted);
+}
+
+.fr-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fr-mint);
+  box-shadow: 0 0 0 3px rgba(92, 231, 182, 0.14), 0 0 12px rgba(92, 231, 182, 0.65);
+}
+
+.fr-doc-footer {
+  margin-top: 84px;
+  border-top: 1px solid var(--fr-line);
+  padding: 28px clamp(18px, 4vw, 48px) 40px;
+  color: var(--fr-muted);
+  font-size: 12.5px;
+}
+.fr-doc-footer__in {
+  max-width: var(--fr-max);
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 26px;
+}
+.fr-doc-footer a { color: var(--fr-text-2); text-decoration: none; }
+.fr-doc-footer a:hover { color: #fff; }
+.fr-doc-footer__spacer { flex: 1 1 auto; }
+
+@media (max-width: 760px) {
+  .fr-nav { height: 60px; gap: 12px; }
+  .fr-nav__links { margin-left: 0; gap: 0; min-width: 0; flex: 1 1 auto; overflow-x: auto; scrollbar-width: none; }
+  .fr-nav__links::-webkit-scrollbar { display: none; }
+  .fr-nav__links a { padding: 7px 9px; font-size: 12.5px; white-space: nowrap; }
+  .fr-nav__brand em { display: none; }
+  .fr-nav__cta { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fr-btn, .fr-nav__cta { transition: none; }
+  .fr-btn:hover, .fr-nav__cta:hover { transform: none; }
+}

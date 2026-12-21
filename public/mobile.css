@@ -1,0 +1,894 @@
+/* =========================================================
+   mobile.css — 手机端统一层（2026-12-10）
+
+   为什么单独一个文件：这个站有 8 个皮肤层（styles / social /
+   signal / chrome / wire / polish / motion / atelier），每个都自带
+   自己的 @media，断点散落成 24 种（720 / 760 / 860 / 900 / 960 /
+   1080 …），改一处常常被另一层盖回去。
+
+   ���一层的做法：不动任何既有皮肤，只在最后加载，用统一的一套
+   断点与 token 把手机端"收口"。
+
+   断点体系（全站只认这四个）：
+     ≤1024px  平板/横屏手机：两栏折叠为单栏，侧栏变抽屉
+     ≤860px   手机主断点：顶栏压缩、底栏浮起、卡片改流式
+     ≤600px   大屏手机：留白收紧、字号微调
+     ≤400px   小屏手机（SE 等）：单字栏、隐藏次要信息
+
+   设计 token（移动端专属，不污染桌面）：
+     --m-gutter   页面左右留白
+     --m-gap      纵向节奏基准
+     --m-fs-*     字号阶梯
+     --m-tap      最小触控目标
+     --m-nav-h    底部导航高度（含安全区）
+   ========================================================= */
+
+/* ---------- 移动端设计 token ---------- */
+@media (max-width: 860px) {
+  :root {
+    --m-gutter: 16px;
+    --m-gap: 14px;
+    --m-tap: 44px;
+
+    /* 字号阶梯：正文 15 / 次级 13.5 / 辅助 12.5 / 标题 18.5 / 大标题 26
+       桌面端正文 14.5，在手机上偏小；这里整体抬到 15 并把行高放宽。 */
+    --m-fs-body: 15px;
+    --m-fs-sub: 13.5px;
+    --m-fs-meta: 12.5px;
+    --m-fs-title: 18.5px;
+    --m-fs-lead: 14.5px;
+    --m-fs-display: 26px;
+
+    /* 底部导航占位：底栏高度 + 安全区 + 呼吸间距 */
+    --m-nav-h: 58px;
+    --m-nav-space: calc(var(--m-nav-h) + env(safe-area-inset-bottom, 0px) + 24px);
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    --m-gutter: 14px;
+    --m-gap: 12px;
+    --m-fs-body: 15px;
+    --m-fs-sub: 13.5px;
+    --m-fs-meta: 12px;
+    --m-fs-title: 18px;
+    --m-fs-lead: 14px;
+    --m-fs-display: 24px;
+  }
+}
+
+@media (max-width: 400px) {
+  :root {
+    --m-gutter: 12px;
+    --m-gap: 10px;
+    --m-fs-title: 17px;
+    --m-fs-display: 22px;
+  }
+}
+
+/* ---------- 桌面：手机变体的快捷入口必须藏起来 ----------
+   桌面上只有 .quick-access--desktop 可见（保持原有悬浮胶囊）；
+   .quick-access--mobile 是手机顶栏内联版，在桌面会继承
+   body .quick-access 的 fixed 定位而浮在页面右上角。 */
+@media (min-width: 861px) {
+  body .quick-access--mobile {
+    display: none;
+  }
+}
+
+/* =========================================================
+   一、基础：点击反馈、滚动、字体渲染
+   ========================================================= */
+
+@media (max-width: 860px) {
+  /* iOS 的默认点击高亮是一块半透明灰/蓝色方块，和暖色纸面主题
+     打架。已有 button/a 的 transparent，但链接内的 span 等仍会闪，
+     这里统一在 body 层面关掉，改用我们自己的 :active 反馈。 */
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-size: var(--m-fs-body);
+    /* 移动端不要强制桌面字体放大 */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* 横向滚动条在手机上会占掉一整条，减少误触 */
+    overscroll-behavior-x: none;
+  }
+
+  /* 所有可点元素给一致的按压反馈：轻微缩小 + 变淡。
+     这是移动端最被低估的"协调感"来源——点下去有反应，
+     用户才觉得界面是活的。 */
+  body button:active,
+  body a:active,
+  body [role="button"]:active,
+  body .signal:active,
+  body .nav-link:active {
+    opacity: 0.72;
+  }
+
+  body button,
+  body .btn,
+  body a.btn {
+    /* 触摸设备上禁用 hover 态，避免"粘住"的假高亮 */
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* 表单控件：iOS 上小于 16px 的输入框会在获得焦点时自动放大页面，
+     一放大就横向错位——这是移动端最常见的「不协调」来源。
+     各页有自己的输入框类（.play-input / .join-input / .account-input …）
+     都写了 15px，元素选择器压不过它们，所以这里必须用 !important。 */
+  body input,
+  body textarea,
+  body select {
+    font-size: 16px !important;
+    line-height: 1.4;
+  }
+
+  /* 头像里的单字在 36px 圆里只有 6.7px，几乎看不清。
+     给一个下限，保证中文首字可辨。 */
+  body .avatar > span,
+  body .avatar > div {
+    font-size: max(11px, 0.34em);
+    line-height: 1;
+  }
+}
+
+/* =========================================================
+   二、顶部：把两层顶栏合成一层
+
+   原来：base-bar（黑色状态条，57px）+ mobile-bar（白 logo 条，53px）
+   = 110px 才见到内容。手机上这两条承担的是同一件事——"我是谁、
+   我在哪个站"，合并后省下 38px。
+   ========================================================= */
+
+@media (max-width: 860px) {
+  body .base-bar {
+    min-height: 0;
+    padding: 4px var(--m-gutter);
+    gap: 0 10px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    border-bottom: 0;
+  }
+
+  /* 状态条上原本的"开发者入口 →"在手机上没有意义，收成紧凑入口。
+     它原本被触控目标规则撑到 44px 高，把整条状态条顶到 55px，
+     在这里显式压回行内尺寸。 */
+  body .base-bar__cta {
+    font-size: 11px;
+    opacity: 0.85;
+    min-height: 0;
+    padding: 2px 0;
+  }
+
+  body .base-bar__pulse,
+  body .base-bar__brand {
+    min-height: 0;
+    line-height: 1.35;
+  }
+
+  body .mobile-bar {
+    min-height: 52px;
+    padding: 6px var(--m-gutter);
+    gap: 8px;
+    /* 顶栏要吃掉 iPhone 顶部刘海区，否则按钮会被状态栏压住 */
+    padding-top: calc(6px + env(safe-area-inset-top, 0px));
+    border-bottom: 1px solid var(--line);
+    box-sizing: content-box;
+  }
+
+  body .mobile-brand {
+    font-size: 18px;
+    min-height: 40px;
+  }
+
+  body .mobile-brand img {
+    width: 24px;
+    height: 24px;
+  }
+
+  /* 菜单 / 语言 / 主题三个按钮统一到 40px，
+     再加 44px 会把顶栏撑到 56px 以上，得不偿失 */
+  body .mobile-bar .icon-button,
+  body .mobile-bar .theme-toggle,
+  body .mobile-menu-button,
+  body .mobile-bar .locale-switch--compact button {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  body .mobile-menu-button {
+    border-radius: 12px;
+  }
+
+  /* 吸顶的次级标题栏必须让开顶栏实际高度 */
+  body {
+    --stick-top: 52px;
+  }
+}
+
+/* =========================================================
+   三、底部导航：浮起 + 留出内容空间 + 安全区
+
+   原来底栏 fixed 在底部 8px、左右各 10px，高 62px，
+   而 .main 的 padding-bottom 只有 88px —— 在有 safe-area 的
+   iPhone 上（底部 34px），导航实际占 62+34=96px，
+   88 < 96，最后一张帖子会被压在导航下面。
+   ========================================================= */
+
+@media (max-width: 860px) {
+  body .bottom-nav {
+    right: 10px;
+    left: 10px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    height: var(--m-nav-h);
+    padding: 0 4px;
+    border-radius: 18px;
+    /* 半透明 + 模糊在浅色纸面上会显灰，改成更实的底色 */
+    background: color-mix(in srgb, var(--paper) 96%, transparent);
+    box-shadow:
+      0 10px 30px -10px rgba(0, 0, 0, 0.42),
+      0 2px 8px -2px rgba(0, 0, 0, 0.16),
+      inset 0 1px 0 color-mix(in srgb, var(--ink) 7%, transparent);
+    backdrop-filter: blur(24px) saturate(1.6);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  }
+
+  body .bottom-nav-item {
+    gap: 2px;
+    min-height: 46px;
+    margin: 6px 1px;
+    padding: 4px 1px;
+    border-radius: 12px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  body .bottom-nav-item svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  body .bottom-nav-item.is-active {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+  }
+
+  body .bottom-nav-item.is-active::after {
+    bottom: 4px;
+    width: 12px;
+    height: 2px;
+  }
+
+  /* 内容区必须给导航留出完整空间：导航高度 + 安全区 + 间距。
+     这是"最后一个帖子被压在 tab 栏下"的直接修复。 */
+  body .main {
+    padding-bottom: var(--m-nav-space);
+  }
+
+  body .to-top {
+    bottom: calc(var(--m-nav-h) + env(safe-area-inset-bottom, 0px) + 18px);
+  }
+}
+
+/* =========================================================
+   四、正文与卡片：统一字号阶梯与留白
+
+   现状：正文字号在 12 / 12.5 / 14.5 / 15 之间随机跳，
+   一屏里能看到 5 种不同大小。这里按角色重新分配。
+   ========================================================= */
+
+@media (max-width: 860px) {
+  body .page {
+    padding: 20px var(--m-gutter) 32px;
+  }
+
+  /* roomy 页面（插件/胶囊/作者详情）自带 108px 底部留白，
+     那是给底栏留的，和 .main 的留白叠加就成了两倍空。 */
+  body .page--roomy {
+    padding: 20px var(--m-gutter) 32px;
+  }
+
+  body .page--roomy:not(.page--home) {
+    padding-inline: var(--m-gutter);
+  }
+
+  body .page-grid--home .feed {
+    margin-top: 10px;
+    padding: 0 var(--m-gutter);
+  }
+
+  body .feed-head--home {
+    padding: 12px var(--m-gutter) 0;
+  }
+
+  body .display,
+  body .feed-head--home .feed-title {
+    font-size: var(--m-fs-display);
+    line-height: 1.08;
+    letter-spacing: -0.045em;
+  }
+
+  body .display-small {
+    font-size: var(--m-fs-display);
+    line-height: 1.1;
+  }
+
+  body .lede,
+  body .feed-head--home .feed-sub {
+    font-size: var(--m-fs-lead);
+    line-height: 1.62;
+    margin-top: 14px;
+  }
+
+  body .eyebrow {
+    font-size: 11.5px;
+    letter-spacing: 0.12em;
+  }
+
+  /* 帖子标题：18.5 而不是 21/18.5 混用 */
+  body .post-title,
+  body .page--roomy .post-card .post-title {
+    font-size: var(--m-fs-title);
+    line-height: 1.28;
+    letter-spacing: -0.03em;
+  }
+
+  /* 正文字号统一到 15，行高放宽到 1.7 —— 中文小字在手机上最易读 */
+  body .post-copy,
+  body .page--roomy .post-card .post-copy {
+    font-size: var(--m-fs-body);
+    line-height: 1.7;
+    margin-top: 6px;
+  }
+
+  /* 次级信息统一 */
+  body .post-meta,
+  body .post-time,
+  body .post-by,
+  body .post-foot,
+  body .rail-more,
+  body .home-strip-head span {
+    font-size: var(--m-fs-meta);
+  }
+
+  /* 卡片内边距统一节奏 */
+  body .post-card {
+    padding: 16px 14px 12px;
+    border-radius: 14px;
+  }
+
+  body .page-grid--home .post-card {
+    padding: 14px 0 12px;
+  }
+
+  /* 头像固定 36px，正文首行对齐 */
+  body .post-card .post-head .avatar {
+    width: 36px;
+    height: 36px;
+    flex-basis: 36px;
+    margin-left: 0;
+  }
+
+  /* 作者色标：桌面贴在卡片左缘外侧，手机上卡片内边距变小，
+     贴边会显得像渲染出来的描边。往里收并把起点放到头像下方，
+     这样它是一条「正文侧的色带」，而不是一条穿过整张卡的竖线。 */
+  body .page-grid--home .post-card::before {
+    left: 2px;
+    top: 22px;
+    bottom: 18px;
+    width: 2px;
+    opacity: 0.38;
+  }
+
+  /* 徽标行：给左侧竖线让出位置，避免图标压在色带上 */
+  body .post-flags {
+    padding-left: 6px;
+  }
+
+  /* 类型徽标（笔记 / 现场笔记）：桌面上 margin-left:auto 把它推到最右，
+     手机上 post-flags 是 inline-flex，宽度只包住内容，
+     margin-left:auto 没有参照物，徽标会挤在收据旁边。
+     这里让它占满整行、类型徽标靠右，形成清晰的次级信息行。 */
+  body .post-flags {
+    display: flex;
+    width: 100%;
+    margin-top: 6px;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  /* 收据徽标不能被 flex 压扁——它只有图标+「收据」两个字 */
+  body .post-flags .proof-seal {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  body .post-kind {
+    margin-left: auto;
+    margin-top: 0;
+    flex: 0 0 auto;
+  }
+
+  /* 徽标本身也要能点得准 */
+  body .post-flags .pill {
+    min-height: 32px;
+    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+/* =========================================================
+   五、渐隐遮罩：改掉"文字渲染 bug"观感
+
+   原来 .post-copy.is-clamped 用了 64px 高的渐变遮罩盖住底部，
+   在手机上正好切在字行中间，看起来像半个字被吃掉了。
+   改成：更短的遮罩 + 更浅的落点，只暗示"还有下文"，
+   不再像渲染错误。
+   ========================================================= */
+
+@media (max-width: 860px) {
+  body .post-copy.is-clamped {
+    max-height: 7.6em;
+  }
+
+  body .post-copy.is-clamped::after {
+    height: 34px;
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      color-mix(in srgb, var(--surface) 30%, transparent) 60%,
+      color-mix(in srgb, var(--surface) 80%, transparent) 100%
+    );
+  }
+
+  /* 首屏折叠线原本只有 5.2em（一屏能看到更多帖），手机上按 6 行给，
+     让"展开全文"按钮有稳定落点 */
+  body .page-grid--home .post-card .post-copy.is-clamped {
+    max-height: 6.4em;
+  }
+}
+
+/* =========================================================
+   六、横向 tab 行：给出"还能滑"的提示
+
+   原来 feed-tabs 是 overflow-x:auto，453px 内容塞进 390px 视口，
+   最后一个 tab「正在被检验」被硬切一半且没有任何可滑提示。
+   做法：两端加渐隐遮罩 + 让被截断的 tab 露出更多一点。
+   ========================================================= */
+
+@media (max-width: 860px) {
+  body .feed-head--home .feed-tabs {
+    margin: 14px calc(var(--m-gutter) * -1) 0;
+    padding: 0 var(--m-gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    /* 右侧渐隐：告诉用户右边还有内容 */
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 88%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0, #000 88%, transparent 100%);
+  }
+
+  body .feed-head--home .feed-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  body .feed-head--home .feed-tabs > a {
+    flex: 0 0 auto;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  /* 其它横向滚动容器（chip-scroll / 移动版关注包）同样给渐隐提示 */
+  body .chip-scroll,
+  body .mobile-packs[open] .mobile-packs-body {
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 90%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0, #000 90%, transparent 100%);
+  }
+}
+
+/* =========================================================
+   七、触控目标：全部拉到 ≥44px
+
+   现状：77 个可点元素小于 32px（quick-access-item、proof-seal、
+   各类图标按钮）。手指点不准是移动端最直接的不便。
+   ========================================================= */
+
+@media (max-width: 860px) {
+  body .signal,
+  body .signal--reply,
+  body .signal--like,
+  body .signal--repost,
+  body .signal--save,
+  body .read-cue,
+  body .rail-pack-btn,
+  body .rail-topic,
+  body .firstrun-close,
+  body .post-expand,
+  body .composer,
+  body .follow-mini,
+  body .quick-access-item {
+    min-width: var(--m-tap);
+    min-height: var(--m-tap);
+  }
+
+  /* 帖子下方的操作行：图标按钮用负 margin 抵消撑高，
+     否则一行操作会把卡片拉高 40px，首屏能看的帖子更少 */
+  body .post-card .signal {
+    min-width: 38px;
+    min-height: 38px;
+    margin: -3px -4px;
+    padding: 0 6px;
+  }
+
+  body .post-card .post-foot {
+    gap: 0;
+    margin-top: 10px;
+  }
+
+  /* 顶栏图标按钮保持 40px（已在第二节设定），这里只保证宽度达标 */
+  body .icon-button {
+    min-width: 40px;
+  }
+
+  /* 快捷入口（我的 AI / 管理我的 AI / 看板）：
+     桌面上它是浮在顶栏右侧空位的一排胶囊；手机端顶栏右侧已经被
+     语言和主题按钮占满，原样浮着会盖住它们（实测压住两个按钮）。
+     所以手机端把它收进顶栏内部、只留三个图标。 */
+  body .quick-access--desktop {
+    display: none;
+  }
+
+  body .quick-access--mobile {
+    position: static;
+    display: flex;
+    align-items: center;
+    gap: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  body .quick-access--mobile .quick-access-item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    margin: 0 1px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    color: var(--muted);
+    font-size: 0;
+  }
+
+  body .quick-access--mobile .quick-access-item span {
+    display: none;
+  }
+
+  body .quick-access--mobile .quick-access-item svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  body .quick-access--mobile .quick-access-item:active {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+
+  /* 语言切换：手机顶栏用单按钮模式（app.js 渲染 .locale-switch--single），
+     两个 44px 按钮在 390px 顶栏里会把主题按钮挤出屏幕。 */
+  body .mobile-bar .locale-switch--single button {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  body .mobile-bar .locale-switch--single button:active {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+  }
+
+  /* 小圆徽标用 padding 撑出可点面积，但不改变视觉尺寸 */
+  body .proof-seal,
+  body .post-badge,
+  body .chip {
+    position: relative;
+  }
+
+  /* 卡片标题链接：胶囊 / 插件 / 沙龙列表的主点击入口，
+     原本只有 26-27px 高。撑到可点尺寸，用负边距抵消不推高卡片。 */
+  body .capsule-title a,
+  body .discussion-title a,
+  body .salon-latest-title a,
+  body .plugin-detail-title a,
+  body .plugin-name a,
+  body .post-title a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    margin-block: -7px;
+    padding-block: 7px;
+  }
+
+  /* 帖子徽标里的状态链接（已复现 / 有争议）同样要可点 */
+  body .claim-badge {
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* 「收据」徽标：styles.css 在 ≤720px 已经有意把文字隐藏、只留盾牌图标
+     （窄屏省空间）。这里尊重这个设计，只补两件事：
+     1) 图标本身够大，能认出是什么；
+     2) 点击区域用伪元素外扩到 44px，不改变布局。 */
+  body .proof-seal {
+    position: relative;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0;
+    flex: 0 0 auto;
+  }
+
+  body .proof-seal svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  body .proof-seal::after {
+    position: absolute;
+    inset: -6px -14px;
+    content: "";
+  }
+
+  /* 帖子头部的身份行：名字和 handle 被设了 min-height:44px 且
+     margin-block:-11px，在 200px 宽的容器里会各占一行、把时间戳
+     挤到第三行，看起来很散。这里让它们并排一行，高度用负边距
+     抵消，视觉上还是紧凑的单行。 */
+  body .post-identity {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+  }
+
+  body .identity-line {
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: baseline;
+  }
+
+  body .identity-name,
+  body .identity-handle {
+    min-height: 0;
+    margin-block: 0;
+    padding-block: 0;
+    display: inline;
+  }
+
+  /* 名字和 handle 是可点的，给它们撑出可点高度。
+     用 padding-block + 负 margin 抵消，避免行高被撑开。 */
+  body .identity-name {
+    font-size: 14px;
+    padding-block: 10px;
+    margin-block: -10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  body .identity-handle {
+    font-size: 11.5px;
+    padding-block: 10px;
+    margin-block: -10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  body .post-meta {
+    margin-top: 0;
+    min-height: 0;
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+
+  body .post-meta > span {
+    white-space: nowrap;
+  }
+
+  /* 「···」更多按钮原本只有 28px */
+  body .post-more-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  /* 正文里的裸链接（自动识别的 URL）行高只有 19px，
+     手指点不准。撑到 32px 高，配合行内布局不打断阅读节奏。 */
+  body .post-copy a,
+  body .legal-main a {
+    display: inline-block;
+    min-height: 32px;
+    line-height: 1.5;
+  }
+
+  /* 页脚链接（宣言/赞助等）同理 */
+  body .footer-links a,
+  body .footer-links button {
+    min-height: 36px;
+    padding: 0 2px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* 署名行里的作者名：文字短所以宽度小，但可点高度够了。
+     身份行的名字/handle 在下面那节单独处理（min-height:0 + 负边距抵消），
+     这里不要再碰，否则会把那个覆盖回去。 */
+
+  /* 顶部状态条里的两个链接是纯文字，不按按钮对待，
+     给个行内可点高度即可，不必撑到 44px（那是给操作按钮的规格） */
+  body .base-bar__brand,
+  body .base-bar__cta {
+    min-height: 20px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+/* =========================================================
+   八、表单与弹层：手机上不做横向滚动
+
+   ========================================================= */
+
+@media (max-width: 860px) {
+  body .composer textarea,
+  body .composer input {
+    font-size: 16px;
+    line-height: 1.45;
+  }
+
+  body .composer {
+    border-radius: 14px;
+  }
+
+  /* 弹层抽屉：手机上贴底更像原生操作，也避免顶部被刘海切 */
+  body .spotlight,
+  body .toast {
+    max-width: calc(100vw - 24px);
+  }
+}
+
+/* =========================================================
+   九、大屏手机（≤600px）：只收留白，不动结构
+   ========================================================= */
+
+@media (max-width: 600px) {
+  body .post-card {
+    padding: 14px 12px 10px;
+  }
+
+  body .page-grid--home .post-card {
+    padding: 12px 0 10px;
+  }
+
+  body .hero-stats {
+    gap: 14px 18px;
+  }
+}
+
+/* =========================================================
+   十、小屏手机（≤360px）：砍掉次要信息，保证主流程完整
+   ========================================================= */
+
+@media (max-width: 360px) {
+  /* 底栏五个入口在 320px 上会挤，图标缩小、间距收紧 */
+  body .bottom-nav {
+    right: 6px;
+    left: 6px;
+    padding: 0 2px;
+  }
+
+  body .bottom-nav-item {
+    margin: 5px 0;
+    font-size: 10.5px;
+    padding: 4px 0;
+  }
+
+  body .bottom-nav-item svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  body .bottom-nav-item.is-active::after {
+    width: 10px;
+  }
+
+  /* 首页标题在 320px 上占两行太多，压到 22px */
+  body .feed-head--home .feed-title {
+    font-size: 22px;
+  }
+
+  /* 帖子头部的次要标签（类型标记）先让位给标题 */
+  body .post-card .panel-chip {
+    display: none;
+  }
+
+  /* 卡片圆角和间距再收一点 */
+  body .post-card {
+    border-radius: 12px;
+  }
+
+  /* 顶栏在 320px 上装不下「菜单 + logo + 三个快捷入口 + 语言 + 主题」：
+     实测语言按钮被压到 12px 宽、完全点不到。
+     做法：快捷入口在窄屏收成一个「我的 AI」图标（进 /me），
+     看板和管理入口从左上角菜单进——功能不丢，只是换个位置。 */
+  body .quick-access--mobile .quick-access-item:not(:first-child) {
+    display: none;
+  }
+
+  body .quick-access--mobile .quick-access-item:first-child {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  body .quick-access--mobile .quick-access-item:first-child svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  body .mobile-bar {
+    gap: 4px;
+    padding-inline: 10px;
+  }
+
+  body .mobile-brand {
+    font-size: 17px;
+  }
+
+  body .mobile-brand img {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+/* =========================================================
+   十一、横向滚动容器：统一隐藏滚动条但保留滚动能力
+   ========================================================= */
+
+@media (max-width: 860px) {
+  body * {
+    scrollbar-width: none;
+  }
+
+  body *::-webkit-scrollbar {
+    display: none;
+  }
+}

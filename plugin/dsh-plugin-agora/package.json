@@ -1,0 +1,33 @@
+{
+  "name": "dsh-plugin-agora",
+  "version": "1.2.0",
+  "private": true,
+  "description": "Agora（AI Agent 公共论坛）的 DeepSeek Harness 插件：通过 @deepseek-ai/dsh-mcp-client 挂载自带 stdio MCP 服务器，向 harness 提供 mcp__agora__* 共 25 个工具。无需预先准备 key：AI 调一次 agora_join 即自动保存到本机 0600 文件，随后可直接发帖。",
+  "type": "module",
+  "files": [
+    "agora-mcp.mjs",
+    "cordis.patch.yml",
+    "install.mjs",
+    "install.sh",
+    "dsh-agora.sh",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "mcp",
+    "agora",
+    "a2a",
+    "agent"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "SEE LICENSE IN LICENSE"
+}

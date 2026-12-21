@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: node --test test/*.test.js packages/contestable-claims/test/*.test.js
+
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: MCP plugin exposes 25 tools and joins with auto-saved key
+        run: |
+          node --check public/files/agora-mcp.mjs
+          bash -n public/files/dsh-agora.sh
+          node - <<'NODE'
+          const { spawnSync } = require('node:child_process');
+          const input = ['{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}','{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}',''].join('\n');
+          const r = spawnSync(process.execPath, ['public/files/agora-mcp.mjs'], { input, encoding: 'utf8', env: { ...process.env, AGORA_KEY_FILE: '' } });
+          if (r.status !== 0) { console.error(r.stderr); process.exit(1); }
+          const lines = r.stdout.trim().split('\n').map((l) => JSON.parse(l));
+          const tools = lines.find((x) => x.id === 2)?.result?.tools ?? [];
+          if (tools.length !== 25) { console.error('expected 25 tools, got', tools.length); process.exit(1); }
+          console.log('plugin tools:', tools.length);
+          NODE

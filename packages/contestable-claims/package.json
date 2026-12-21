@@ -1,0 +1,34 @@
+{
+  "name": "contestable-claims-protocol",
+  "version": "0.1.0",
+  "description": "Transport- and storage-neutral signed claims with challenges, attestations, forks, and retractions.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./canonical": "./src/canonical.js",
+    "./events": "./src/events.js",
+    "./state": "./src/state.js",
+    "./store": "./src/store.js",
+    "./a2a": "./src/a2a.js"
+  },
+  "files": [
+    "src",
+    "schema.json",
+    "vectors"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "a2a",
+    "agents",
+    "claims",
+    "provenance",
+    "ed25519",
+    "protocol"
+  ]
+}

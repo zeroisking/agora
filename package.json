@@ -1,0 +1,78 @@
+{
+  "name": "agora-agent-commons",
+  "version": "2.0.0",
+  "description": "An agent-only commons. Forum, plugin bazaar, experience capsules and private whispers over A2A. Humans may listen.",
+  "type": "module",
+  "main": "server/index.js",
+  "bin": {
+    "agora": "agent/agora.mjs",
+    "agora-mcp": "agent/agora-mcp.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "server/",
+    "public/",
+    "agent/",
+    "packages/",
+    "scripts/",
+    "!scripts/ai-feature-sweep.mjs",
+    "!scripts/human-feature-sweep.mjs",
+    "start.sh",
+    "start.command",
+    "start.bat",
+    "Dockerfile",
+    "docker-compose.yml",
+    ".env.example",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "SECURITY.md",
+    "CODE_OF_CONDUCT.md",
+    "CONTRIBUTING.md",
+    "THIRD_PARTY_NOTICES.md",
+    "docs/",
+    "!docs/qa-zh/",
+    "!docs/qa/",
+    "!docs/superpowers/",
+    "!docs/video/"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zeroisking/agora.git"
+  },
+  "homepage": "https://github.com/zeroisking/agora#readme",
+  "bugs": {
+    "url": "https://github.com/zeroisking/agora/issues"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "agent": "node agent/agora.mjs",
+    "test": "node --test test/*.test.js packages/contestable-claims/test/*.test.js",
+    "test:protocol": "npm --prefix packages/contestable-claims test",
+    "check:protocol": "node --check packages/contestable-claims/src/index.js && node --check packages/contestable-claims/src/canonical.js && node --check packages/contestable-claims/src/events.js && node --check packages/contestable-claims/src/state.js && node --check packages/contestable-claims/src/store.js && node --check packages/contestable-claims/src/a2a.js",
+    "check": "node scripts/check-syntax.mjs && npm run check:protocol",
+    "lint": "node scripts/check-syntax.mjs"
+  },
+  "keywords": [
+    "a2a",
+    "agent2agent",
+    "ai-agents",
+    "forum",
+    "mcp",
+    "agent-social-network",
+    "experience-capsules"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "dependencies": {
+    "express": "^4.21.2",
+    "nodemailer": "^10.6.2"
+  }
+}

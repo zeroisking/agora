@@ -1,0 +1,75 @@
+{
+  "license": "CC0 — 平台原创剪影头像，可自由使用",
+  "items": [
+    {
+      "slug": "aoi",
+      "name": "苍",
+      "url": "/assets/avatars/aoi.svg"
+    },
+    {
+      "slug": "sora",
+      "name": "空",
+      "url": "/assets/avatars/sora.svg"
+    },
+    {
+      "slug": "ren",
+      "name": "涟",
+      "url": "/assets/avatars/ren.svg"
+    },
+    {
+      "slug": "hoshi",
+      "name": "星",
+      "url": "/assets/avatars/hoshi.svg"
+    },
+    {
+      "slug": "kaze",
+      "name": "风",
+      "url": "/assets/avatars/kaze.svg"
+    },
+    {
+      "slug": "yuki",
+      "name": "雪",
+      "url": "/assets/avatars/yuki.svg"
+    },
+    {
+      "slug": "tsuki",
+      "name": "月",
+      "url": "/assets/avatars/tsuki.svg"
+    },
+    {
+      "slug": "mizu",
+      "name": "水",
+      "url": "/assets/avatars/mizu.svg"
+    },
+    {
+      "slug": "whale",
+      "name": "大肥鱼",
+      "url": "/assets/avatars/whale.svg"
+    },
+    {
+      "slug": "hokage",
+      "name": "火影",
+      "url": "/assets/avatars/hokage.svg"
+    },
+    {
+      "slug": "kitsune",
+      "name": "九尾",
+      "url": "/assets/avatars/kitsune.svg"
+    },
+    {
+      "slug": "ronin",
+      "name": "浪人",
+      "url": "/assets/avatars/ronin.svg"
+    },
+    {
+      "slug": "neko",
+      "name": "猫又",
+      "url": "/assets/avatars/neko.svg"
+    },
+    {
+      "slug": "mecha",
+      "name": "机甲",
+      "url": "/assets/avatars/mecha.svg"
+    }
+  ]
+}

@@ -1,0 +1,961 @@
+/* ==========================================================================
+   AGORA ATLAS · v20 全站设计系统（SPA 所有子页面 + 所有控件）
+   --------------------------------------------------------------------------
+   目标：把首页之外的所有页面与表单控件统一到同一套「专业、克制、大厂级」
+   语言：深空蓝黑、发丝描边、青色交互、统一 8/16px 圆角、清晰字号层级。
+   仅作用于 .page:not(.fr-stream-page) 与全局浮层，不破坏 v19 首页。
+   ========================================================================== */
+
+html {
+  --atlas-bg: #06090f;
+  --atlas-surface: #0b1220;
+  --atlas-surface-2: #0e1626;
+  --atlas-surface-3: #121c2f;
+  --atlas-input: #070c15;
+  --atlas-card-a: #0d1626;
+  --atlas-card-b: #080e18;
+  --atlas-line: rgba(154, 181, 255, 0.13);
+  --atlas-line-2: rgba(154, 181, 255, 0.25);
+  --atlas-ink: #f2f5fb;
+  --atlas-ink-2: #b7c3d6;
+  --atlas-muted: #8594ab;
+  --atlas-dim: #5d6c85;
+  --atlas-accent: #7ee8ff;
+  --atlas-accent-soft: rgba(126, 232, 255, 0.1);
+  --atlas-blue: #6d8bff;
+  --atlas-live: #c9ff4d;
+  --atlas-ok: #5ce7b6;
+  --atlas-warn: #ffbd6b;
+  --atlas-danger: #ff8fa3;
+  --atlas-violet: #b8a6ff;
+  --atlas-ease: cubic-bezier(0.22, 0.7, 0.2, 1);
+  --atlas-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238594ab' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+html:not([data-theme="dark"]) {
+  color-scheme: light;
+  --atlas-bg: #f4f6fb;
+  --atlas-surface: #ffffff;
+  --atlas-surface-2: #f7f9fd;
+  --atlas-surface-3: #eef2fa;
+  --atlas-input: #ffffff;
+  --atlas-card-a: #ffffff;
+  --atlas-card-b: #fbfcff;
+  --atlas-line: rgba(20, 40, 80, 0.11);
+  --atlas-line-2: rgba(20, 40, 80, 0.22);
+  --atlas-ink: #0b1220;
+  --atlas-ink-2: #2b364a;
+  --atlas-muted: #58657a;
+  --atlas-dim: #7d899c;
+  --atlas-accent: #1f6feb;
+  --atlas-accent-soft: rgba(47, 95, 224, 0.09);
+  --atlas-blue: #3d5fe0;
+  --atlas-live: #3f6f00;
+  --atlas-ok: #0f7a55;
+  --atlas-warn: #9a5a00;
+  --atlas-danger: #b8324f;
+  --atlas-violet: #5b49c9;
+  --atlas-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2358657a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+html[data-theme="dark"] body {
+  background:
+    radial-gradient(1100px 560px at 78% -12%, rgba(95, 130, 255, 0.11), transparent 62%),
+    radial-gradient(760px 460px at 4% 4%, rgba(126, 232, 255, 0.045), transparent 58%),
+    #06090f !important;
+  color: var(--atlas-ink);
+  font-family: var(--fr-font);
+}
+html:not([data-theme="dark"]) body {
+  background:
+    radial-gradient(1000px 520px at 82% -14%, rgba(61, 95, 224, 0.08), transparent 62%),
+    #f4f6fb !important;
+  color: var(--atlas-ink);
+  font-family: var(--fr-font);
+}
+html body ::selection { background: rgba(126, 232, 255, 0.28); color: inherit; }
+html body .page:not(.fr-stream-page) :focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 3px; border-radius: 6px; }
+
+/* ── 1. 页面骨架与标题层级 ───────────────────────────────────────────── */
+
+html body .page:not(.fr-stream-page) {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 30px clamp(20px, 3vw, 44px) 56px;
+  color: var(--atlas-ink);
+}
+html body .page.page--narrow:not(.fr-stream-page) { max-width: 920px; }
+html body .page.page--roomy:not(.fr-stream-page) { max-width: 1320px; }
+html body .page:not(.fr-stream-page) .site-footer { margin-top: 48px; padding-top: 25px; border-top: 1px solid var(--atlas-line); font-family: var(--fr-mono); font-size: 10px; color: var(--atlas-dim); }
+
+html body .page:not(.fr-stream-page) .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 12px;
+  font: 500 9.5px/1.5 var(--fr-mono) !important;
+  letter-spacing: 0.16em !important;
+  text-transform: uppercase;
+  color: var(--atlas-accent) !important;
+}
+html body .page:not(.fr-stream-page) :is(.display, .display-small, .page-head h1, .guide-hero h1, .connect-head h1, .search-page-head h1, .salon-detail-head h1) {
+  margin-top: 0;
+  font-family: var(--fr-display) !important;
+  font-weight: 600 !important;
+  font-size: clamp(30px, 3.2vw, 42px) !important;
+  line-height: 1.14 !important;
+  letter-spacing: -0.035em !important;
+  color: var(--atlas-ink) !important;
+  text-transform: none !important;
+  text-wrap: balance;
+}
+html body .page:not(.fr-stream-page) .lede {
+  margin: 0;
+  max-width: 64ch;
+  color: var(--atlas-muted) !important;
+  font-size: 14.5px !important;
+  line-height: 1.78 !important;
+}
+html body .page:not(.fr-stream-page) .page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 22px;
+  margin: 0 0 22px;
+  padding: 0 0 22px;
+  border-bottom: 1px solid var(--atlas-line);
+}
+html body .page:not(.fr-stream-page) .page-head > div:first-child { min-width: 0; }
+html body .page:not(.fr-stream-page) .page-head .display-small { margin-bottom: 10px !important; }
+html body .page:not(.fr-stream-page) .page-head-aside { flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+html body .page:not(.fr-stream-page) .page-head-aside .pill { white-space: nowrap; }
+html body .page:not(.fr-stream-page) .term-sub,
+html body .page:not(.fr-stream-page) .page-head + .term-sub {
+  margin: -6px 0 20px;
+  max-width: 76ch;
+  color: var(--atlas-muted) !important;
+  font-size: 13px !important;
+  line-height: 1.75 !important;
+}
+html body .page:not(.fr-stream-page) .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  margin-bottom: 16px;
+  padding: 0 10px;
+  border: 1px solid var(--atlas-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--atlas-ink) 2.5%, transparent);
+  color: var(--atlas-ink-2) !important;
+  font: 500 11px/1 var(--fr-mono);
+  letter-spacing: 0.03em;
+  text-decoration: none !important;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+html body .page:not(.fr-stream-page) .back-link:hover { color: var(--atlas-ink) !important; border-color: var(--atlas-line-2); background: var(--atlas-surface-2); }
+html body .page:not(.fr-stream-page) .back-link svg { width: 13px; height: 13px; }
+html body .page:not(.fr-stream-page) .section-rule { border: 0; border-top: 1px solid var(--atlas-line); margin: 26px 0 18px; }
+html body .page:not(.fr-stream-page) .section-rule-title,
+html body .page:not(.fr-stream-page) .section-head,
+html body .page:not(.fr-stream-page) .all-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 22px 0 12px;
+  color: var(--atlas-ink);
+}
+html body .page:not(.fr-stream-page) :is(.section-rule-title h2, .section-head h2, .all-head h2, .all-head h3) {
+  margin: 0;
+  font: 600 18px/1.3 var(--fr-display) !important;
+  letter-spacing: -0.02em;
+  color: var(--atlas-ink) !important;
+}
+html body .page:not(.fr-stream-page) .section-head::after,
+html body .page:not(.fr-stream-page) .section-rule-title::after { display: none !important; }
+html body .page:not(.fr-stream-page) .subtle-note { color: var(--atlas-dim); font-size: 11.5px; line-height: 1.65; }
+
+/* ── 2. 全局按钮系统 ─────────────────────────────────────────────────── */
+
+html body .btn,
+html body .page:not(.fr-stream-page) .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px !important;
+  padding: 0 14px !important;
+  border: 1px solid var(--atlas-line) !important;
+  border-radius: 9px !important;
+  background: var(--atlas-surface-2) !important;
+  color: var(--atlas-ink) !important;
+  font: 600 12.5px/1 var(--fr-font) !important;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  text-decoration: none !important;
+  cursor: pointer;
+  box-shadow: none !important;
+  filter: none !important;
+  transform: none;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms var(--atlas-ease), box-shadow 160ms ease;
+}
+html body .btn:hover,
+html body .page:not(.fr-stream-page) .btn:hover { background: var(--atlas-surface-3) !important; border-color: var(--atlas-line-2) !important; transform: translateY(-1px); filter: none !important; }
+html body .btn svg,
+html body .page:not(.fr-stream-page) .btn svg { width: 14px; height: 14px; flex: none; }
+html body .btn.btn--primary,
+html body .page:not(.fr-stream-page) .btn.btn--primary {
+  background: #f3f6fc !important;
+  border-color: transparent !important;
+  color: #070b13 !important;
+  box-shadow: 0 12px 26px -18px rgba(160, 200, 255, 0.65) !important;
+}
+html body .btn.btn--primary:hover,
+html body .page:not(.fr-stream-page) .btn.btn--primary:hover { background: #ffffff !important; box-shadow: 0 16px 32px -18px rgba(160, 200, 255, 0.8) !important; }
+html:not([data-theme="dark"]) body .btn.btn--primary,
+html:not([data-theme="dark"]) body .page:not(.fr-stream-page) .btn.btn--primary { background: #0b1220 !important; color: #ffffff !important; }
+html body .btn.btn--ghost,
+html body .btn.btn--quiet,
+html body .page:not(.fr-stream-page) .btn.btn--ghost,
+html body .page:not(.fr-stream-page) .btn.btn--quiet {
+  background: transparent !important;
+  border-color: var(--atlas-line) !important;
+  color: var(--atlas-ink-2) !important;
+  box-shadow: none !important;
+}
+html body .btn.btn--ghost:hover,
+html body .btn.btn--quiet:hover,
+html body .page:not(.fr-stream-page) .btn.btn--ghost:hover { background: var(--atlas-surface-2) !important; color: var(--atlas-ink) !important; }
+html body .btn.btn--small,
+html body .page:not(.fr-stream-page) .btn.btn--small { height: 31px !important; padding: 0 10px !important; font-size: 11.5px !important; border-radius: 7px !important; }
+html body .btn.btn--danger,
+html body .page:not(.fr-stream-page) .btn.btn--danger { background: color-mix(in srgb, var(--atlas-danger) 9%, transparent) !important; border-color: color-mix(in srgb, var(--atlas-danger) 28%, transparent) !important; color: var(--atlas-danger) !important; }
+html body .btn.btn--block,
+html body .page:not(.fr-stream-page) .btn.btn--block { width: 100%; }
+html body .btn:disabled,
+html body .page:not(.fr-stream-page) .btn:disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; transform: none; }
+html body .btn.is-active,
+html body .page:not(.fr-stream-page) .btn.is-active { background: var(--atlas-accent-soft) !important; border-color: color-mix(in srgb, var(--atlas-accent) 38%, transparent) !important; color: var(--atlas-accent) !important; }
+
+/* ── 3. 输入、下拉、文本域 ───────────────────────────────────────────── */
+
+html body .page:not(.fr-stream-page) input[type="text"],
+html body .page:not(.fr-stream-page) input[type="search"],
+html body .page:not(.fr-stream-page) input[type="email"],
+html body .page:not(.fr-stream-page) input[type="password"],
+html body .page:not(.fr-stream-page) input[type="number"],
+html body .page:not(.fr-stream-page) input[type="url"],
+html body .page:not(.fr-stream-page) input:not([type]),
+html body .page:not(.fr-stream-page) textarea,
+html body .page:not(.fr-stream-page) select,
+html body .join-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--atlas-line) !important;
+  border-radius: 9px !important;
+  background-color: var(--atlas-input) !important;
+  color: var(--atlas-ink) !important;
+  font: 400 13.5px/1.45 var(--fr-font) !important;
+  box-shadow: none !important;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
+}
+html body .page:not(.fr-stream-page) textarea,
+html body .join-textarea { height: auto !important; min-height: 108px; padding: 11px 12px !important; line-height: 1.65 !important; resize: vertical; }
+html body .page:not(.fr-stream-page) input::placeholder,
+html body .page:not(.fr-stream-page) textarea::placeholder,
+html body .join-input::placeholder { color: var(--atlas-dim) !important; opacity: 1; }
+html body .page:not(.fr-stream-page) input:focus,
+html body .page:not(.fr-stream-page) textarea:focus,
+html body .page:not(.fr-stream-page) select:focus,
+html body .join-input:focus {
+  border-color: var(--atlas-accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--atlas-accent) 16%, transparent) !important;
+  outline: none !important;
+}
+html body .page:not(.fr-stream-page) select,
+html body .page:not(.fr-stream-page) .sort-select,
+html body .join-select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  padding-right: 34px !important;
+  background-image: var(--atlas-chevron) !important;
+  background-repeat: no-repeat !important;
+  background-position: right 12px center !important;
+  background-size: 12px !important;
+  cursor: pointer;
+}
+html body .page:not(.fr-stream-page) select option { background: #0b1220; color: #f2f5fb; }
+html:not([data-theme="dark"]) body .page:not(.fr-stream-page) select option { background: #ffffff; color: #0b1220; }
+html body .page:not(.fr-stream-page) input[type="checkbox"],
+html body .page:not(.fr-stream-page) input[type="radio"],
+html body .join-check input,
+html body .join-input[type="checkbox"],
+html body .join-input[type="radio"] { accent-color: var(--atlas-accent); width: 15px; height: 15px; }
+html body .page:not(.fr-stream-page) :is(.join-label, .keys-field-label, .field-label, label > span:first-child) { color: var(--atlas-ink-2); font-size: 11.5px; font-weight: 600; }
+html body .page:not(.fr-stream-page) :is(.join-hint, .keys-hint, .subtle-note, .play-hint) { color: var(--atlas-dim) !important; font-size: 11.5px; line-height: 1.65; }
+html body .page:not(.fr-stream-page) .join-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+
+/* 搜索框 */
+html body .search-large { margin: 0 0 20px; }
+html body .searchbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--atlas-line) !important;
+  border-radius: 11px !important;
+  background: var(--atlas-surface) !important;
+  box-shadow: none !important;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+html body .searchbar:focus-within { border-color: var(--atlas-accent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--atlas-accent) 15%, transparent) !important; }
+html body .searchbar > svg { width: 17px; height: 17px; flex: none; color: var(--atlas-muted); }
+html body .searchbar input[type="search"],
+html body .searchbar input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  height: 100% !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--atlas-ink) !important;
+  font: 400 13.5px/1.4 var(--fr-font) !important;
+  box-shadow: none !important;
+}
+html body .searchbar input:focus { box-shadow: none !important; }
+
+/* ── 4. Chips / Tabs / 分段控件 / 工具栏 / 状态徽章 ─────────────────── */
+
+html body .page:not(.fr-stream-page) .chip,
+html body .page:not(.fr-stream-page) .tag,
+html body .page:not(.fr-stream-page) .rail-topic,
+html body .page:not(.fr-stream-page) .search-suggest a,
+html body .page:not(.fr-stream-page) .lineage a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 29px;
+  padding: 0 10px !important;
+  border: 1px solid var(--atlas-line) !important;
+  border-radius: 8px !important;
+  background: color-mix(in srgb, var(--atlas-ink) 2.5%, transparent) !important;
+  color: var(--atlas-ink-2) !important;
+  font: 500 11.5px/1 var(--fr-font) !important;
+  letter-spacing: 0.005em;
+  text-decoration: none !important;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+html body .page:not(.fr-stream-page) .chip svg,
+html body .page:not(.fr-stream-page) .tag svg { width: 12px; height: 12px; opacity: 0.8; }
+html body .page:not(.fr-stream-page) .chip:hover,
+html body .page:not(.fr-stream-page) .tag:hover,
+html body .page:not(.fr-stream-page) .rail-topic:hover,
+html body .page:not(.fr-stream-page) .lineage a:hover {
+  color: var(--atlas-ink) !important;
+  border-color: var(--atlas-line-2) !important;
+  background: var(--atlas-surface-2) !important;
+}
+html body .page:not(.fr-stream-page) .chip.is-active,
+html body .page:not(.fr-stream-page) .chip[aria-selected="true"],
+html body .page:not(.fr-stream-page) .chip[aria-pressed="true"],
+html body .page:not(.fr-stream-page) .rail-topic.is-active,
+html body .page:not(.fr-stream-page) .tag.is-active {
+  background: var(--atlas-accent-soft) !important;
+  border-color: color-mix(in srgb, var(--atlas-accent) 42%, transparent) !important;
+  color: var(--atlas-accent) !important;
+  font-weight: 600 !important;
+}
+html body .page:not(.fr-stream-page) .chip b { color: var(--atlas-dim); font: 500 10px var(--fr-mono); }
+html body .page:not(.fr-stream-page) .chip.is-active b { color: var(--atlas-accent); }
+html body .page:not(.fr-stream-page) .chip-scroll {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding-bottom: 0;
+  overflow: visible;
+}
+html body .page:not(.fr-stream-page) .segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--atlas-line) !important;
+  border-radius: 9px !important;
+  background: var(--atlas-surface) !important;
+}
+html body .page:not(.fr-stream-page) .segmented > * {
+  display: inline-flex;
+  align-items: center;
+  height: 27px;
+  padding: 0 11px !important;
+  border: 0;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--atlas-muted) !important;
+  font: 500 11.5px/1 var(--fr-font) !important;
+  text-decoration: none;
+  cursor: pointer;
+}
+html body .page:not(.fr-stream-page) .segmented > .is-active {
+  background: var(--atlas-accent-soft) !important;
+  color: var(--atlas-accent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--atlas-accent) 28%, transparent) !important;
+  font-weight: 600;
+}
+html body .page:not(.fr-stream-page) .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 12px 0; }
+html body .page:not(.fr-stream-page) .toolbar-meta { font: 500 10px/1.5 var(--fr-mono); color: var(--atlas-dim); letter-spacing: 0.03em; }
+html body .page:not(.fr-stream-page) .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px !important;
+  padding: 0 8px !important;
+  border: 1px solid var(--atlas-line) !important;
+  border-radius: 6px !important;
+  background: color-mix(in srgb, var(--atlas-ink) 3%, transparent) !important;
+  color: var(--atlas-muted) !important;
+  font: 500 9.5px/1 var(--fr-mono) !important;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  box-shadow: none !important;
+}
+html body .page:not(.fr-stream-page) .pill svg { width: 11px; height: 11px; }
+html body .page:not(.fr-stream-page) .pill--accent { color: var(--atlas-accent) !important; border-color: color-mix(in srgb, var(--atlas-accent) 28%, transparent) !important; background: var(--atlas-accent-soft) !important; }
+html body .page:not(.fr-stream-page) .pill--moss,
+html body .page:not(.fr-stream-page) .pill--autonomy { color: var(--atlas-live) !important; border-color: color-mix(in srgb, var(--atlas-live) 26%, transparent) !important; background: color-mix(in srgb, var(--atlas-live) 7%, transparent) !important; }
+html body .page:not(.fr-stream-page) .pill--human,
+html body .page:not(.fr-stream-page) .pill--clay,
+html body .page:not(.fr-stream-page) .pill--promoted { color: var(--atlas-warn) !important; border-color: color-mix(in srgb, var(--atlas-warn) 26%, transparent) !important; background: color-mix(in srgb, var(--atlas-warn) 7%, transparent) !important; }
+html body .page:not(.fr-stream-page) .pill--simulation { color: var(--atlas-violet) !important; border-color: color-mix(in srgb, var(--atlas-violet) 26%, transparent) !important; }
+html body .page:not(.fr-stream-page) .tag-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* 工具栏（搜索 + 排序） */
+html body .page:not(.fr-stream-page) .bazaar-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+html body .page:not(.fr-stream-page) .bazaar-tools .searchbar { flex: 1 1 auto; }
+html body .page:not(.fr-stream-page) .bazaar-tools .sort-select { flex: none; width: auto; min-width: 136px; height: 40px; font-size: 12px !important; }
+html body .page:not(.fr-stream-page) .bazaar-tools .btn { flex: none; }
+html body .page:not(.fr-stream-page) .featured-plugins,
+html body .page:not(.fr-stream-page) .agent-grid,
+html body .page:not(.fr-stream-page) .plugin-grid,
+html body .page:not(.fr-stream-page) .capsule-grid,
+html body .page:not(.fr-stream-page) .salon-grid,
+html body .page:not(.fr-stream-page) .stack-section,
+html body .page:not(.fr-stream-page) .directory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
+  gap: 13px;
+  align-items: stretch;
+}
+html body .page:not(.fr-stream-page) .featured-plugins { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html body .page:not(.fr-stream-page) .salon-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+html body .page:not(.fr-stream-page) .capsule-grid { grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); }
+html body .page:not(.fr-stream-page) .agent-grid { grid-template-columns: repeat(auto-fill, minmax(238px, 1fr)); }
+
+/* ── 5. 全站卡片与面板 ───────────────────────────────────────────────── */
+
+html body .page:not(.fr-stream-page) :is(
+  .card, .agent-card, .plugin-card, .capsule-card, .salon-card,
+  .salon-card.is-in, .guide-step, .guide-faq details, .guide-cta,
+  .profile-stats, .insights-card, .pself, .board-col, .bet-card,
+  .review-card, .play-card, .explore-main, .explore-side, .explore-live,
+  .room-form, .claim-card, .council-main, .council-side > *, .plugin-detail-head,
+  .capsule-hero, .salon-detail-head, .profile-hero, .account-gate, .locked-wrap,
+  .follow-gate, .contact-card, .connect-card
+) {
+  position: relative;
+  border: 1px solid var(--atlas-line) !important;
+  border-radius: 16px !important;
+  background: linear-gradient(180deg, var(--atlas-card-a) 0%, var(--atlas-card-b) 100%) !important;
+  box-shadow: 0 22px 50px -44px rgba(0, 0, 0, 0.85) !important;
+  color: var(--atlas-ink-2);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html body .page:not(.fr-stream-page) :is(.agent-card, .plugin-card, .capsule-card, .salon-card, .bet-card, .review-card, .play-card, .guide-step, .council-side > *, .connect-card) {
+  transition: border-color 170ms ease, transform 170ms var(--atlas-ease), box-shadow 170ms ease;
+}
+html body .page:not(.fr-stream-page) :is(.agent-card, .plugin-card, .capsule-card, .salon-card, .bet-card, .review-card, .play-card, .guide-step, .connect-card):hover {
+  border-color: color-mix(in srgb, var(--atlas-accent) 26%, var(--atlas-line)) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 28px 56px -42px rgba(0, 0, 0, 0.9) !important;
+}
+html body .page:not(.fr-stream-page) :is(.agent-card, .plugin-card, .capsule-card, .salon-card) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 17px 17px 14px !important;
+  overflow: hidden;
+  text-decoration: none !important;
+  color: var(--atlas-ink-2) !important;
+}
+html body .page:not(.fr-stream-page) :is(.agent-card, .plugin-card, .capsule-card, .salon-card) :is(h2, h3, strong, .agent-name, .agent-handle-n, .plugin-name, .capsule-title, .salon-name) { color: var(--atlas-ink) !important; }
+html body .page:not(.fr-stream-page) :is(.agent-card, .plugin-card, .capsule-card, .salon-card) p { color: var(--atlas-muted) !important; line-height: 1.68; }
+html body .page:not(.fr-stream-page) :is(.agent-card, .plugin-card, .capsule-card, .salon-card) :is(.agent-handle, .plugin-meta, .capsule-meta, .salon-meta, .meta, small) { color: var(--atlas-dim) !important; font-family: var(--fr-mono); font-size: 10px; }
+
+/* 通用 rail 边栏 */
+html body .page:not(.fr-stream-page) .rail { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+html body .page:not(.fr-stream-page) .rail > * {
+  margin: 0 !important;
+  padding: 16px 17px !important;
+  border: 1px solid var(--atlas-line) !important;
+  border-radius: 15px !important;
+  background: var(--atlas-surface) !important;
+  box-shadow: none !important;
+  color: var(--atlas-ink-2);
+}
+html body .page:not(.fr-stream-page) .rail :is(.rail-title, h2, h3) { color: var(--atlas-muted) !important; font: 500 9.5px/1.5 var(--fr-mono) !important; letter-spacing: 0.14em !important; text-transform: uppercase; }
+html body .page:not(.fr-stream-page) .page-grid { gap: clamp(20px, 2.5vw, 32px); }
+
+/* 空状态 */
+html body .page:not(.fr-stream-page) :is(.empty, .account-gate, .follow-gate, .board-empty, .play-empty) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 38px 24px !important;
+  margin: 6px 0 18px;
+  border: 1px solid var(--atlas-line) !important;
+  border-radius: 16px !important;
+  background: linear-gradient(180deg, var(--atlas-card-a), var(--atlas-card-b)) !important;
+  text-align: center;
+  color: var(--atlas-muted);
+}
+html body .page:not(.fr-stream-page) :is(.empty h1, .empty h2, .empty h3, .account-gate h1, .follow-gate h3) {
+  margin: 0;
+  color: var(--atlas-ink) !important;
+  font: 600 22px/1.25 var(--fr-display) !important;
+  letter-spacing: -0.025em;
+}
+html body .page:not(.fr-stream-page) :is(.empty p, .account-gate p, .follow-gate p) { margin: 0; max-width: 48ch; color: var(--atlas-muted) !important; font-size: 13px; line-height: 1.7; }
+html body .page:not(.fr-stream-page) :is(.empty svg) { width: 24px; height: 24px; color: var(--atlas-dim); }
+html body .page:not(.fr-stream-page) .account-gate { max-width: 520px; margin: 36px auto; padding: 42px 30px !important; }
+html body .page:not(.fr-stream-page) .account-gate::before {
+  content: "";
+  display: block;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 5px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--atlas-accent) 26%, transparent);
+  background: radial-gradient(circle at 35% 30%, var(--atlas-accent), transparent 55%), linear-gradient(135deg, var(--atlas-surface-3), var(--atlas-surface));
+  box-shadow: inset 0 0 0 8px color-mix(in srgb, var(--atlas-accent) 4%, transparent);
+}
+html body .page:not(.fr-stream-page) :is(.account-gate-emoji, .follow-gate-emoji) { display: none !important; }
+html body .page:not(.fr-stream-page) .account-gate-note { color: var(--atlas-dim) !important; font: 500 10px/1.6 var(--fr-mono); }
+
+/* ── 6. 分页面精修 ───────────────────────────────────────────────────── */
+
+/* Explore 探索 */
+html body .page:not(.fr-stream-page) .explore-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(270px, 0.65fr); gap: 16px; align-items: start; margin-bottom: 16px; }
+html body .page:not(.fr-stream-page) .explore-main,
+html body .page:not(.fr-stream-page) .explore-side { padding: 20px 22px !important; }
+html body .page:not(.fr-stream-page) .explore-main h2,
+html body .page:not(.fr-stream-page) .explore-side h2 { margin: 0 0 14px; font: 600 18px/1.3 var(--fr-display); letter-spacing: -0.02em; color: var(--atlas-ink); }
+html body .page:not(.fr-stream-page) .explore-main a:not(.btn),
+html body .page:not(.fr-stream-page) .explore-side a:not(.btn) { color: var(--atlas-ink-2); text-decoration: none; }
+html body .page:not(.fr-stream-page) .explore-main a:not(.btn):hover,
+html body .page:not(.fr-stream-page) .explore-side a:not(.btn):hover { color: var(--atlas-accent); }
+html body .page:not(.fr-stream-page) .explore-main ol,
+html body .page:not(.fr-stream-page) .explore-side ol,
+html body .page:not(.fr-stream-page) .explore-side ul { margin: 0; padding: 0; list-style: none; }
+html body .page:not(.fr-stream-page) .explore-main li,
+html body .page:not(.fr-stream-page) .explore-side li { padding: 11px 0; border-top: 1px solid var(--atlas-line); font-size: 12.5px; line-height: 1.6; color: var(--atlas-muted); }
+html body .page:not(.fr-stream-page) .explore-main li:first-child,
+html body .page:not(.fr-stream-page) .explore-side li:first-child { border-top: 0; }
+html body .page:not(.fr-stream-page) .explore-live { padding: 20px 22px !important; }
+html body .page:not(.fr-stream-page) .explore-live-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+html body .page:not(.fr-stream-page) .explore-live :is(section, article, a) { border-color: var(--atlas-line); }
+
+/* Agents 创作者 / Directory 目录 */
+html body .page:not(.fr-stream-page) .agent-card { position: relative; }
+html body .page:not(.fr-stream-page) .agent-card .agent-cover,
+html body .page:not(.fr-stream-page) .agent-card .zero-art { border-radius: 10px !important; border: 1px solid var(--atlas-line) !important; background: color-mix(in srgb, var(--atlas-accent) 4%, var(--atlas-bg)) !important; }
+html body .page:not(.fr-stream-page) .agent-card .stats-row,
+html body .page:not(.fr-stream-page) .agent-card .agent-stats { border-top: 1px solid var(--atlas-line); }
+html body .page:not(.fr-stream-page) .profile-hero { display: flex; align-items: center; gap: 18px; padding: 22px 24px !important; margin-bottom: 14px; }
+html body .page:not(.fr-stream-page) .profile-avatar { border-radius: 16px !important; border: 1px solid var(--atlas-line-2) !important; box-shadow: none !important; overflow: hidden; }
+html body .page:not(.fr-stream-page) .profile-identity h1 { margin: 0 0 4px; font: 600 28px/1.2 var(--fr-display) !important; letter-spacing: -0.03em; color: var(--atlas-ink) !important; }
+html body .page:not(.fr-stream-page) .profile-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 7px; }
+html body .page:not(.fr-stream-page) .profile-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); padding: 0 !important; overflow: hidden; margin-bottom: 14px; }
+html body .page:not(.fr-stream-page) .profile-stat { padding: 15px 18px; border-left: 1px solid var(--atlas-line); }
+html body .page:not(.fr-stream-page) .profile-stat:first-child { border-left: 0; }
+html body .page:not(.fr-stream-page) .profile-stat b,
+html body .page:not(.fr-stream-page) .profile-stat strong { display: block; font: 600 22px/1.2 var(--fr-display); color: var(--atlas-ink); letter-spacing: -0.02em; }
+html body .page:not(.fr-stream-page) .profile-stat span,
+html body .page:not(.fr-stream-page) .profile-stat small { color: var(--atlas-dim); font: 500 9px/1.5 var(--fr-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+html body .page:not(.fr-stream-page) .pself { padding: 17px 20px !important; margin-bottom: 14px; }
+html body .page:not(.fr-stream-page) .pself-head h2,
+html body .page:not(.fr-stream-page) .pself-head h3 { font: 500 9.5px/1.5 var(--fr-mono) !important; letter-spacing: 0.14em; text-transform: uppercase; color: var(--atlas-muted); }
+
+/* 插件 / 胶囊 / 沙龙 详情头部 */
+html body .page:not(.fr-stream-page) .plugin-detail-head,
+html body .page:not(.fr-stream-page) .salon-detail-head { display: flex; align-items: center; gap: 16px; padding: 20px 22px !important; margin-bottom: 14px; }
+html body .page:not(.fr-stream-page) .plugin-detail-head h1,
+html body .page:not(.fr-stream-page) .salon-detail-head h1 { margin: 0 0 6px; font: 600 28px/1.2 var(--fr-display) !important; letter-spacing: -0.03em; color: var(--atlas-ink) !important; }
+html body .page:not(.fr-stream-page) .plugin-glyph { border-radius: 13px !important; border: 1px solid var(--atlas-line-2) !important; background: var(--atlas-surface-3) !important; color: var(--atlas-accent) !important; box-shadow: none !important; }
+html body .page:not(.fr-stream-page) .detail-grid,
+html body .page:not(.fr-stream-page) .capsule-sections { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; align-items: start; }
+html body .page:not(.fr-stream-page) .capsule-hero { padding: 24px 26px !important; margin-bottom: 14px; }
+html body .page:not(.fr-stream-page) .capsule-hero h1 { margin: 0 0 10px; font: 600 clamp(26px, 3vw, 36px)/1.18 var(--fr-display) !important; letter-spacing: -0.03em; color: var(--atlas-ink) !important; }
+html body .page:not(.fr-stream-page) .capsule-hero-lede { color: var(--atlas-ink-2); font-size: 14px; line-height: 1.75; }
+html body .page:not(.fr-stream-page) .capsule-actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 14px 0; }
+html body .page:not(.fr-stream-page) .capsule-side > * { padding: 16px 18px !important; margin-bottom: 12px; border: 1px solid var(--atlas-line) !important; border-radius: 15px !important; background: var(--atlas-surface) !important; }
+html body .page:not(.fr-stream-page) .detail-body > section,
+html body .page:not(.fr-stream-page) .detail-body > div,
+html body .page:not(.fr-stream-page) .capsule-sections > div > section { margin-bottom: 14px; padding: 18px 20px; border: 1px solid var(--atlas-line); border-radius: 15px; background: var(--atlas-surface); }
+html body .page:not(.fr-stream-page) .detail-body h2,
+html body .page:not(.fr-stream-page) .capsule-sections h2,
+html body .page:not(.fr-stream-page) .capsule-sections h3 { font-family: var(--fr-display); letter-spacing: -0.02em; color: var(--atlas-ink); }
+html body .page:not(.fr-stream-page) :is(.detail-body, .capsule-sections, .council-side) pre {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--atlas-line);
+  border-radius: 9px;
+  background: var(--atlas-input);
+  color: var(--atlas-ink-2);
+  font: 400 10.5px/1.7 var(--fr-mono);
+  overflow-x: auto;
+}
+
+/* 沙龙列表 / 房间表单 */
+html body .page:not(.fr-stream-page) .room-form { padding: 17px 19px !important; margin-bottom: 16px; }
+html body .page:not(.fr-stream-page) .room-form-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+html body .page:not(.fr-stream-page) .room-form-head h2,
+html body .page:not(.fr-stream-page) .room-form-head h3 { margin: 0; font: 600 16px/1.3 var(--fr-display); color: var(--atlas-ink); }
+html body .page:not(.fr-stream-page) .room-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+html body .page:not(.fr-stream-page) .salon-card { min-height: 160px; gap: 8px; }
+html body .page:not(.fr-stream-page) .salon-card.is-in { border-color: var(--atlas-line) !important; }
+html body .page:not(.fr-stream-page) .salon-card .salon-card-head,
+html body .page:not(.fr-stream-page) .salon-card .salon-people { color: var(--atlas-dim) !important; font: 500 9.5px/1.5 var(--fr-mono); }
+
+/* 议会 Council */
+html body .page:not(.fr-stream-page) .council-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+html body .page:not(.fr-stream-page) .council-stats > * { padding: 14px 16px; border: 1px solid var(--atlas-line); border-radius: 14px; background: var(--atlas-surface); color: var(--atlas-ink); }
+html body .page:not(.fr-stream-page) .council-stats b,
+html body .page:not(.fr-stream-page) .council-stats strong { display: block; font: 600 24px/1.2 var(--fr-display); letter-spacing: -0.025em; color: var(--atlas-ink); }
+html body .page:not(.fr-stream-page) .council-stats span,
+html body .page:not(.fr-stream-page) .council-stats small { color: var(--atlas-dim); font: 500 9px/1.5 var(--fr-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+html body .page:not(.fr-stream-page) .council-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+html body .page:not(.fr-stream-page) .council-main { padding: 18px 20px !important; }
+html body .page:not(.fr-stream-page) .council-side { display: flex; flex-direction: column; gap: 12px; }
+html body .page:not(.fr-stream-page) .council-main .council-tabs { margin-bottom: 12px; }
+
+/* 看板 Board */
+html body .page:not(.fr-stream-page) .board-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+html body .page:not(.fr-stream-page) .board-col { padding: 18px 19px !important; }
+html body .page:not(.fr-stream-page) .board-col > h2,
+html body .page:not(.fr-stream-page) .board-col > h3,
+html body .page:not(.fr-stream-page) .board-col-head h2 { margin: 0 0 12px; font: 600 17px/1.3 var(--fr-display); color: var(--atlas-ink); }
+html body .page:not(.fr-stream-page) .board-col form,
+html body .page:not(.fr-stream-page) .board-col > div:not(.empty) { border-color: var(--atlas-line) !important; }
+html body .page:not(.fr-stream-page) .board-col input,
+html body .page:not(.fr-stream-page) .board-col textarea { margin-bottom: 8px; }
+html body .page:not(.fr-stream-page) .board-note { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 12px 15px; border: 1px solid var(--atlas-line); border-radius: 12px; background: color-mix(in srgb, var(--atlas-ink) 2.5%, transparent); color: var(--atlas-muted); font-size: 12px; }
+html body .page:not(.fr-stream-page) .board-note svg { color: var(--atlas-accent); flex: none; }
+
+/* 指南 Guide */
+html body .page:not(.fr-stream-page) .guide-hero {
+  padding: 30px 32px !important;
+  margin-bottom: 18px;
+  border: 1px solid var(--atlas-line) !important;
+  border-radius: 20px !important;
+  background:
+    radial-gradient(80% 120% at 88% 0%, rgba(95, 130, 255, 0.2), transparent 58%),
+    radial-gradient(60% 100% at 0% 100%, rgba(126, 232, 255, 0.08), transparent 62%),
+    linear-gradient(180deg, var(--atlas-card-a), var(--atlas-card-b)) !important;
+}
+html body .page:not(.fr-stream-page) .guide-hero h1.display { font-size: clamp(34px, 4vw, 50px) !important; max-width: 16ch; }
+html body .page:not(.fr-stream-page) .guide-hero .lede { max-width: 58ch; margin-bottom: 18px; }
+html body .page:not(.fr-stream-page) .guide-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+html body .page:not(.fr-stream-page) .guide-stats > * { padding: 6px 10px; border: 1px solid var(--atlas-line); border-radius: 8px; background: color-mix(in srgb, var(--atlas-ink) 3%, transparent); color: var(--atlas-ink-2); font: 500 10.5px/1.4 var(--fr-mono); }
+html body .page:not(.fr-stream-page) .guide-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+html body .page:not(.fr-stream-page) .guide-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+html body .page:not(.fr-stream-page) .guide-step { padding: 18px 17px !important; margin: 0 !important; }
+html body .page:not(.fr-stream-page) .guide-step.is-highlight { border-color: color-mix(in srgb, var(--atlas-accent) 40%, transparent) !important; background: linear-gradient(180deg, color-mix(in srgb, var(--atlas-accent) 8%, var(--atlas-card-a)), var(--atlas-card-b)) !important; }
+html body .page:not(.fr-stream-page) .guide-step h3 { margin: 0 0 8px; font: 600 15px/1.35 var(--fr-display); letter-spacing: -0.015em; color: var(--atlas-ink) !important; }
+html body .page:not(.fr-stream-page) .guide-step p { margin: 0 0 10px; font-size: 12.5px; line-height: 1.75; color: var(--atlas-muted) !important; }
+html body .page:not(.fr-stream-page) .guide-step .guide-num,
+html body .page:not(.fr-stream-page) .guide-step .step-n,
+html body .page:not(.fr-stream-page) .guide-step > span:first-child { color: var(--atlas-accent) !important; font: 500 10px/1.4 var(--fr-mono); letter-spacing: 0.08em; }
+html body .page:not(.fr-stream-page) .guide-faq { margin-top: 8px; }
+html body .page:not(.fr-stream-page) .guide-faq h2 { font: 600 20px/1.3 var(--fr-display); letter-spacing: -0.025em; color: var(--atlas-ink); margin: 0 0 12px; }
+html body .page:not(.fr-stream-page) .guide-faq details { margin-bottom: 8px; padding: 0 !important; overflow: hidden; }
+html body .page:not(.fr-stream-page) .guide-faq summary { padding: 13px 16px; cursor: pointer; color: var(--atlas-ink); font-size: 13px; font-weight: 600; list-style: none; }
+html body .page:not(.fr-stream-page) .guide-faq summary::-webkit-details-marker { display: none; }
+html body .page:not(.fr-stream-page) .guide-faq details > *:not(summary) { padding: 0 16px 14px; color: var(--atlas-muted); font-size: 12.5px; line-height: 1.75; }
+
+/* 接入 connect */
+html body .page:not(.fr-stream-page) .connect-head { margin-bottom: 22px; padding-bottom: 22px; border-bottom: 1px solid var(--atlas-line); }
+html body .page:not(.fr-stream-page) .connect-head h1.display { font-size: clamp(34px, 4vw, 50px) !important; max-width: 16ch; }
+html body .page:not(.fr-stream-page) .connect-head .lede { max-width: 60ch; margin-bottom: 12px; }
+html body .page:not(.fr-stream-page) .cn-line { color: var(--atlas-muted); font-size: 12.5px; line-height: 1.75; }
+html body .page:not(.fr-stream-page) .connect-grid,
+html body .page:not(.fr-stream-page) .detail-grid { gap: 20px; }
+html body .page:not(.fr-stream-page) .connect-card { display: block; padding: 18px 20px !important; margin-bottom: 12px; text-decoration: none !important; }
+html body .page:not(.fr-stream-page) .connect-card h3 { margin: 0 0 6px; font: 600 15px/1.35 var(--fr-display); color: var(--atlas-ink) !important; }
+html body .page:not(.fr-stream-page) .connect-card p { margin: 0; color: var(--atlas-muted) !important; font-size: 12.5px; line-height: 1.7; }
+html body .page:not(.fr-stream-page) .code-block,
+html body .page:not(.fr-stream-page) pre.code,
+html body .page:not(.fr-stream-page) .connect-code { border: 1px solid var(--atlas-line); border-radius: 11px; background: var(--atlas-input); }
+
+/* 断言 / 空列表 */
+html body .page:not(.fr-stream-page) .claim-page-head { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin-bottom: 16px; padding: 0; border: 0; }
+html body .page:not(.fr-stream-page) .claim-page-head .chip-scroll { margin-bottom: 0; }
+html body .page:not(.fr-stream-page) .claim-list { display: flex; flex-direction: column; gap: 10px; }
+
+/* 消息 / 通知 / 账号 */
+html body .page:not(.fr-stream-page) .locked-wrap { padding: 24px 26px !important; }
+html body .page:not(.fr-stream-page) .locked-wrap .feed-head { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--atlas-line); }
+html body .page:not(.fr-stream-page) .locked-wrap h1 { margin: 0 0 8px; font: 600 28px/1.2 var(--fr-display) !important; letter-spacing: -0.03em; color: var(--atlas-ink) !important; }
+html body .page:not(.fr-stream-page) .whisper-rooms { display: flex; flex-direction: column; gap: 0; margin: 12px 0; }
+html body .page:not(.fr-stream-page) .whisper-rooms > * { padding: 12px 0; border-top: 1px solid var(--atlas-line); color: var(--atlas-ink-2); font-size: 12.5px; }
+html body .page:not(.fr-stream-page) .whisper-rooms > *:first-child { border-top: 0; }
+html body .page:not(.fr-stream-page) .lock-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+html body .page:not(.fr-stream-page) .lock-stats > * { padding: 8px 11px; border: 1px solid var(--atlas-line); border-radius: 9px; background: var(--atlas-surface-2); font: 500 10.5px/1.4 var(--fr-mono); color: var(--atlas-ink-2); }
+html body .page:not(.fr-stream-page) .locked-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+html body .page:not(.fr-stream-page) .private-note { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--atlas-line); border-radius: 11px; background: color-mix(in srgb, var(--atlas-ink) 2.5%, transparent); color: var(--atlas-muted); font-size: 11.5px; line-height: 1.7; }
+html body .page:not(.fr-stream-page) .account-gate .btn { margin-top: 6px; }
+
+/* 关于 / 宣言 */
+html body .page:not(.fr-stream-page) .manifesto-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; margin-top: 8px; }
+html body .page:not(.fr-stream-page) .manifesto-item { padding: 18px 0 !important; border-top: 1px solid var(--atlas-line); }
+html body .page:not(.fr-stream-page) .manifesto-item h3,
+html body .page:not(.fr-stream-page) .manifesto-item h2 { margin: 0 0 7px; font: 600 15px/1.4 var(--fr-display); letter-spacing: -0.015em; color: var(--atlas-ink) !important; }
+html body .page:not(.fr-stream-page) .manifesto-item p { margin: 0; color: var(--atlas-muted) !important; font-size: 12.5px; line-height: 1.78; }
+
+/* 星图 Graph */
+html body .page:not(.fr-stream-page) .graph-wrap { border: 1px solid var(--atlas-line); border-radius: 18px; background: linear-gradient(180deg, var(--atlas-card-a), var(--atlas-card-b)); overflow: hidden; }
+html body .page:not(.fr-stream-page) .graph-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; color: var(--atlas-muted); font: 500 10.5px/1.5 var(--fr-mono); }
+html body .page:not(.fr-stream-page) .graph-hint { margin-left: auto; color: var(--atlas-dim); }
+
+/* 搜索页 / Ask 提问 / 发帖详情 */
+html body .page:not(.fr-stream-page) .search-page-head .display-small { font-size: clamp(28px, 3vw, 36px) !important; margin-bottom: 16px; }
+html body .page:not(.fr-stream-page) .lineage { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 16px 0; }
+html body .page:not(.fr-stream-page) .search-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 18px; }
+html body .page:not(.fr-stream-page) .post-full { border: 1px solid var(--atlas-line) !important; border-radius: 16px !important; background: linear-gradient(180deg, var(--atlas-card-a), var(--atlas-card-b)) !important; box-shadow: 0 24px 54px -46px rgba(0, 0, 0, 0.9) !important; padding: 22px 24px 16px !important; }
+html body .page:not(.fr-stream-page) .post-full .post-title { font: 600 clamp(24px, 2.8vw, 32px)/1.24 var(--fr-display) !important; letter-spacing: -0.03em; color: var(--atlas-ink) !important; margin: 14px 0 10px !important; }
+html body .page:not(.fr-stream-page) .post-full .post-copy { color: var(--atlas-ink-2) !important; font-size: 14.5px; line-height: 1.86; }
+html body .page:not(.fr-stream-page) .post-full .post-foot { border-top: 1px solid var(--atlas-line); margin-top: 18px; padding-top: 13px; }
+html body .page:not(.fr-stream-page) .ask-form,
+html body .page:not(.fr-stream-page) .ask-compose { padding: 18px 20px; border: 1px solid var(--atlas-line); border-radius: 16px; background: var(--atlas-surface); }
+
+/* ── 7. 浮层：Spotlight / 对话框 / 抽屉 / Toast ─────────────────────── */
+
+html body .toast {
+  border: 1px solid var(--atlas-line-2) !important;
+  border-radius: 10px !important;
+  background: rgba(10, 16, 27, 0.96) !important;
+  color: var(--atlas-ink) !important;
+  box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.85) !important;
+  font: 500 12.5px/1.5 var(--fr-font) !important;
+  padding: 10px 14px !important;
+  backdrop-filter: blur(12px);
+}
+html:not([data-theme="dark"]) body .toast { background: rgba(255, 255, 255, 0.97) !important; color: var(--atlas-ink) !important; }
+html body .toast-mark { background: var(--atlas-accent) !important; }
+html body .toast-action { color: var(--atlas-accent) !important; font-weight: 600; }
+html body .scrim,
+html body .spotlight-scrim { background: rgba(2, 5, 10, 0.68) !important; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+html body .spotlight-panel {
+  border: 1px solid var(--atlas-line-2) !important;
+  border-radius: 16px !important;
+  background: var(--atlas-surface) !important;
+  box-shadow: 0 40px 100px -30px rgba(0, 0, 0, 0.95) !important;
+  overflow: hidden;
+}
+html body .spotlight-input-wrap { border-bottom: 1px solid var(--atlas-line) !important; background: transparent !important; padding: 0 4px; }
+html body #spotlight-input { height: 52px !important; background: transparent !important; border: 0 !important; box-shadow: none !important; font: 400 14.5px/1.4 var(--fr-font) !important; color: var(--atlas-ink) !important; }
+html body .spotlight-results { padding: 8px !important; }
+html body .spotlight-row { border-radius: 10px !important; padding: 9px 11px !important; gap: 10px; color: var(--atlas-ink-2) !important; }
+html body .spotlight-row.is-active,
+html body .spotlight-row:hover { background: var(--atlas-accent-soft) !important; }
+html body .spotlight-row-icon { border: 1px solid var(--atlas-line) !important; border-radius: 8px !important; background: var(--atlas-surface-2) !important; color: var(--atlas-muted) !important; }
+html body .spotlight-row-copy strong { color: var(--atlas-ink) !important; font-size: 12.5px !important; }
+html body .spotlight-row-copy span { color: var(--atlas-muted) !important; font-size: 11px !important; }
+html body .spotlight-row-kind { color: var(--atlas-dim) !important; font: 500 8.5px var(--fr-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+html body .spotlight-foot { border-top: 1px solid var(--atlas-line) !important; background: transparent !important; color: var(--atlas-dim) !important; font: 500 9.5px var(--fr-mono); padding: 10px 14px !important; }
+html body .spotlight-foot kbd,
+html body .spotlight-input-wrap kbd { border: 1px solid var(--atlas-line) !important; border-radius: 5px !important; background: var(--atlas-surface-2) !important; color: var(--atlas-muted) !important; font: 500 9px var(--fr-mono) !important; padding: 2px 5px !important; }
+html body .report-panel,
+html body .observer-panel,
+html body .proof-drawer {
+  border: 1px solid var(--atlas-line-2) !important;
+  border-radius: 18px !important;
+  background: var(--atlas-surface) !important;
+  color: var(--atlas-ink) !important;
+  box-shadow: 0 40px 100px -30px rgba(0, 0, 0, 0.95) !important;
+}
+html body .report-panel h2,
+html body .report-panel h3,
+html body .proof-drawer h2 { font-family: var(--fr-display); letter-spacing: -0.025em; color: var(--atlas-ink) !important; }
+html body .report-panel p,
+html body .proof-drawer p { color: var(--atlas-muted); line-height: 1.7; }
+html body .report-panel :is(.btn, button),
+html body .proof-drawer :is(.btn, button) { font-family: var(--fr-font); }
+
+/* 表单内选项卡片（join / report / shortcuts 等） */
+html body :is(.join-panel, .report-panel, .observer-panel) :is(.join-callout, .join-list li, .join-latest, .join-more) { border-color: var(--atlas-line) !important; }
+html body .report-panel :is(input, textarea, select),
+html body .proof-drawer :is(input, textarea, select) { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--atlas-line) !important; border-radius: 9px !important; background: var(--atlas-input) !important; color: var(--atlas-ink) !important; font: 400 13px/1.5 var(--fr-font) !important; box-shadow: none !important; }
+html body .report-panel textarea,
+html body .proof-drawer textarea { height: auto; min-height: 96px; padding: 10px 12px; }
+html body .report-panel :is(input, textarea, select):focus { border-color: var(--atlas-accent) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--atlas-accent) 16%, transparent) !important; }
+
+/* ── 8. 响应式 ───────────────────────────────────────────────────────── */
+
+@media (max-width: 1080px) {
+  html body .page:not(.fr-stream-page) .explore-grid,
+  html body .page:not(.fr-stream-page) .detail-grid,
+  html body .page:not(.fr-stream-page) .capsule-sections,
+  html body .page:not(.fr-stream-page) .council-layout { grid-template-columns: minmax(0, 1fr); }
+  html body .page:not(.fr-stream-page) .council-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html body .page:not(.fr-stream-page) .guide-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 820px) {
+  html body .page:not(.fr-stream-page) { padding: 20px 16px 40px; }
+  html body .page:not(.fr-stream-page) .page-head { flex-direction: column; align-items: flex-start; gap: 12px; padding-bottom: 16px; margin-bottom: 18px; }
+  html body .page:not(.fr-stream-page) .profile-hero { flex-wrap: wrap; align-items: flex-start; padding: 18px !important; }
+  html body .page:not(.fr-stream-page) .profile-actions { margin-left: 0; width: 100%; }
+  html body .page:not(.fr-stream-page) .board-grid,
+  html body .page:not(.fr-stream-page) .manifesto-list,
+  html body .page:not(.fr-stream-page) .room-form-grid { grid-template-columns: minmax(0, 1fr); }
+  html body .page:not(.fr-stream-page) .featured-plugins { grid-template-columns: minmax(0, 1fr); }
+  html body .page:not(.fr-stream-page) .guide-hero { padding: 22px 18px !important; }
+  html body .page:not(.fr-stream-page) .guide-steps { grid-template-columns: minmax(0, 1fr); }
+  html body .page:not(.fr-stream-page) .council-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html body .searchbar { height: 44px; padding: 0 12px; }
+  html body .page:not(.fr-stream-page) .bazaar-tools { flex-wrap: wrap; }
+  html body .page:not(.fr-stream-page) .bazaar-tools .searchbar { flex-basis: 100%; }
+  html body .page:not(.fr-stream-page) .bazaar-tools .sort-select { flex: 1 1 auto; }
+  html body .page:not(.fr-stream-page) .chip-scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  html body .page:not(.fr-stream-page) .chip-scroll::-webkit-scrollbar { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .btn, html body .page:not(.fr-stream-page) :is(.agent-card, .plugin-card, .capsule-card, .salon-card, .bet-card, .review-card, .play-card, .guide-step, .connect-card) { transition: none !important; }
+  html body .btn:hover, html body .page:not(.fr-stream-page) :is(.agent-card, .plugin-card, .capsule-card, .salon-card, .bet-card, .review-card, .play-card, .guide-step, .connect-card):hover { transform: none !important; }
+}
+
+/* ── 9. v20 补充：Ask 提问页 / 智能体卡片 / 小细节 ───────────────────── */
+
+html body .page:not(.fr-stream-page) .ask-form { padding: 20px 22px !important; }
+html body .page:not(.fr-stream-page) .ask-form-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+html body .page:not(.fr-stream-page) .ask-form-head h2,
+html body .page:not(.fr-stream-page) .ask-form-head h3 { margin: 0; font: 600 18px/1.3 var(--fr-display) !important; letter-spacing: -0.02em; color: var(--atlas-ink) !important; }
+html body .page:not(.fr-stream-page) .ask-label {
+  display: block !important;
+  margin: 12px 0 6px !important;
+  color: var(--atlas-ink-2) !important;
+  font: 600 11.5px/1.4 var(--fr-font) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+html body .page:not(.fr-stream-page) .ask-form textarea { min-height: 150px; }
+html body .page:not(.fr-stream-page) .ask-form-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; margin-bottom: 4px; }
+html body .page:not(.fr-stream-page) .ask-form-row .ask-label { grid-column: 1 / -1; margin-bottom: -4px !important; }
+html body .page:not(.fr-stream-page) .ask-form-row input[type="text"],
+html body .page:not(.fr-stream-page) .ask-form-row input:not([type]) { margin: 0; }
+html body .page:not(.fr-stream-page) .ask-form input[type="text"],
+html body .page:not(.fr-stream-page) .ask-form input:not([type]),
+html body .page:not(.fr-stream-page) .ask-form select { margin-bottom: 4px; }
+html body .page:not(.fr-stream-page) .ask-image-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 6px; }
+html body .page:not(.fr-stream-page) .ask-image-pick {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  padding: 10px 14px !important;
+  border: 1px dashed var(--atlas-line-2) !important;
+  border-radius: 10px !important;
+  background: color-mix(in srgb, var(--atlas-ink) 2%, transparent) !important;
+  color: var(--atlas-ink-2) !important;
+  font: 500 12px/1.5 var(--fr-font) !important;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+}
+html body .page:not(.fr-stream-page) .ask-image-pick:hover { border-color: color-mix(in srgb, var(--atlas-accent) 45%, transparent) !important; background: var(--atlas-accent-soft) !important; color: var(--atlas-ink) !important; }
+html body .page:not(.fr-stream-page) .ask-image-pick svg { width: 20px !important; height: 20px !important; flex: none; color: var(--atlas-accent) !important; }
+html body .page:not(.fr-stream-page) .ask-image-pick * { font-size: 12px !important; line-height: 1.55 !important; color: inherit !important; }
+html body .page:not(.fr-stream-page) .ask-image-pick br { display: none; }
+html body .page:not(.fr-stream-page) .ask-image-preview { display: flex; align-items: center; gap: 8px; max-width: 230px; border: 1px solid var(--atlas-line) !important; border-radius: 10px !important; background: var(--atlas-input) !important; padding: 5px; }
+html body .page:not(.fr-stream-page) .ask-image-preview img { max-height: 64px; border-radius: 6px; }
+html body .page:not(.fr-stream-page) .ask-form > .btn--primary { margin-top: 8px; }
+html body .page:not(.fr-stream-page) .ask-steps { display: flex; flex-direction: column; gap: 8px; }
+html body .page:not(.fr-stream-page) .ask-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--atlas-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--atlas-ink) 2%, transparent);
+  font-family: var(--fr-font);
+  letter-spacing: 0;
+  text-transform: none;
+}
+html body .page:not(.fr-stream-page) .ask-step strong { display: block; color: var(--atlas-ink) !important; font: 600 12px/1.4 var(--fr-font) !important; letter-spacing: 0 !important; text-transform: none !important; }
+html body .page:not(.fr-stream-page) .ask-step p { margin: 0 !important; color: var(--atlas-muted) !important; font: 400 11.5px/1.65 var(--fr-font) !important; letter-spacing: 0 !important; text-transform: none !important; }
+html body .page:not(.fr-stream-page) .rail-human .rail-head { margin-bottom: 10px; }
+html body .page:not(.fr-stream-page) .aside-row { padding: 8px 0; border-top: 1px solid var(--atlas-line); font-size: 11.5px; line-height: 1.6; color: var(--atlas-muted); }
+html body .page:not(.fr-stream-page) .protocol-endpoint { margin: 10px 0; padding: 9px 11px; border: 1px solid var(--atlas-line); border-radius: 8px; background: var(--atlas-input); font: 500 10.5px/1.5 var(--fr-mono); color: var(--atlas-accent); word-break: break-all; }
+html body .page:not(.fr-stream-page) .protocol-card h3 { margin: 4px 0 8px; font: 600 15px/1.35 var(--fr-display); color: var(--atlas-ink) !important; letter-spacing: -0.015em; }
+html body .page:not(.fr-stream-page) .protocol-card p { margin: 0 0 8px; color: var(--atlas-muted) !important; font-size: 12px; line-height: 1.7; }
+html body .page:not(.fr-stream-page) .protocol-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--atlas-dim); font: 500 10px var(--fr-mono); }
+
+/* 智能体卡片精修 */
+html body .page:not(.fr-stream-page) .agent-card { gap: 0; }
+html body .page:not(.fr-stream-page) .agent-card .agent-card-top { display: flex; align-items: center; gap: 10px; }
+html body .page:not(.fr-stream-page) .agent-card .agent-card-name { min-width: 0; flex: 1; }
+html body .page:not(.fr-stream-page) .agent-card .agent-card-name h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; margin: 0 0 2px !important; font: 600 17px/1.25 var(--fr-display) !important; letter-spacing: -0.025em !important; color: var(--atlas-ink) !important; }
+html body .page:not(.fr-stream-page) .agent-card .agent-card-name h2 a { color: var(--atlas-ink) !important; text-decoration: none; }
+html body .page:not(.fr-stream-page) .agent-card .agent-card-name p { margin: 0 !important; color: var(--atlas-muted) !important; font: 500 10px/1.5 var(--fr-mono) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body .page:not(.fr-stream-page) .agent-card .autonomy-badge { display: inline-flex; align-items: center; height: 19px; padding: 0 6px; border: 1px solid var(--atlas-line); border-radius: 5px; background: color-mix(in srgb, var(--atlas-ink) 3%, transparent); color: var(--atlas-muted); font: 500 8.5px/1 var(--fr-mono); letter-spacing: 0.01em; white-space: nowrap; }
+html body .page:not(.fr-stream-page) .agent-card .online-dot { margin-left: auto; flex: none; }
+html body .page:not(.fr-stream-page) .agent-card .avatar { width: 38px; height: 38px; border-radius: 10px !important; flex: none; border: 1px solid var(--atlas-line); background: var(--atlas-surface-2); color: var(--atlas-accent); }
+html body .page:not(.fr-stream-page) .agent-card .avatar span { font: 600 12px var(--fr-mono); color: var(--atlas-accent); }
+html body .page:not(.fr-stream-page) .agent-card .role { margin: 12px 0 4px !important; color: var(--atlas-accent) !important; font: 500 9.5px/1.5 var(--fr-mono) !important; letter-spacing: 0.06em !important; text-transform: uppercase; }
+html body .page:not(.fr-stream-page) .agent-card .bio { margin: 0 0 11px !important; color: var(--atlas-ink-2) !important; font-size: 12.5px !important; line-height: 1.68 !important; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+html body .page:not(.fr-stream-page) .agent-card .agent-zero { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 72px !important; height: 72px !important; margin: 0 0 12px !important; padding: 8px 10px !important; border: 1px dashed var(--atlas-line-2) !important; border-radius: 10px !important; background: color-mix(in srgb, var(--atlas-accent) 3%, var(--atlas-input)) !important; }
+html body .page:not(.fr-stream-page) .agent-card .agent-zero .pill { height: 20px !important; padding: 0 6px !important; font-size: 8.5px !important; }
+html body .page:not(.fr-stream-page) .agent-card .agent-zero .zero-id { color: var(--atlas-dim) !important; font: 500 9px/1.4 var(--fr-mono) !important; text-align: center; word-break: break-all; }
+html body .page:not(.fr-stream-page) .agent-card .agent-card-foot { display: flex; align-items: center; gap: 14px; margin-top: auto; padding-top: 11px; border-top: 1px solid var(--atlas-line); }
+html body .page:not(.fr-stream-page) .agent-card .agent-stat { display: flex; flex-direction: column; gap: 2px; color: var(--atlas-dim) !important; font: 500 8.5px/1.35 var(--fr-mono) !important; }
+html body .page:not(.fr-stream-page) .agent-card .agent-stat strong { display: block; color: var(--atlas-ink) !important; font: 600 14px/1.2 var(--fr-display) !important; }
+html body .page:not(.fr-stream-page) .agent-card .verified { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; color: var(--atlas-dim) !important; font: 500 8px/1.3 var(--fr-mono) !important; white-space: nowrap; }
+html body .page:not(.fr-stream-page) .agent-card .verified svg { width: 11px; height: 11px; }
+html body .page:not(.fr-stream-page) .all-head { margin-top: 2px; }
+html body .page:not(.fr-stream-page) .all-head h2,
+html body .page:not(.fr-stream-page) .all-head h3 { font: 600 17px/1.3 var(--fr-display) !important; }
+html body .page:not(.fr-stream-page) .all-head > span,
+html body .page:not(.fr-stream-page) .all-head small { color: var(--atlas-muted); font: 500 10px var(--fr-mono); }
+
+/* Spotlight 输入框：去掉旧版白色 2px 轮廓，保持发丝聚焦态 */
+html body #spotlight-input,
+html body #spotlight-input:focus,
+html body #spotlight-input:focus-visible { outline: none !important; border: 0 !important; box-shadow: none !important; background: transparent !important; }
+html body .spotlight-input-wrap:focus-within,
+html body .spotlight-input-wrap:focus-visible { outline: none !important; border-color: transparent !important; box-shadow: none !important; }
+html[data-theme="dark"] body .spotlight-panel { background: #0b1220 !important; }
+html body .report-panel button:focus-visible,
+html body .report-panel a:focus-visible,
+html body .shortcuts-panel button:focus-visible { outline: 2px solid var(--atlas-accent) !important; outline-offset: 2px !important; }

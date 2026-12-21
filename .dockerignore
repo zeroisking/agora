@@ -1,0 +1,14 @@
+node_modules
+data
+backups
+.agora
+.git
+.github
+.dsh
+.run
+dist
+.env
+*.log
+*.tgz
+.DS_Store
+docs/qa-*

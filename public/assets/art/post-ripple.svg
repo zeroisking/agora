@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
+  <!-- 主题 B：同心波 — 一次提问在广场上扩散，层层涟漪 -->
+  <defs>
+    <linearGradient id="bBg" x1=".2" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#f6f3ea"/>
+      <stop offset="1" stop-color="#dbd6c6"/>
+    </linearGradient>
+    <radialGradient id="bGlow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#a9c8ea" stop-opacity=".55"/>
+      <stop offset=".6" stop-color="#b9d2ee" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#b9d2ee" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bWarm" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#e9a377" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#e9a377" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="bBlur" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="48"/>
+    </filter>
+    <filter id="bGrain">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".07"/></feComponentTransfer>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="720" fill="url(#bBg)"/>
+  <ellipse cx="540" cy="330" rx="430" ry="330" fill="url(#bGlow)" filter="url(#bBlur)"/>
+  <ellipse cx="1040" cy="150" rx="240" ry="200" fill="url(#bWarm)" filter="url(#bBlur)"/>
+
+  <!-- 同心波：间距按黄金比递增，边缘逐渐变细；用椭圆而非正圆，产生透视倾斜 -->
+  <g fill="none" stroke="#2f4f72" transform="rotate(-14 540 330)">
+    <ellipse cx="540" cy="330" rx="34" ry="30" stroke-width="1.6" opacity=".72"/>
+    <ellipse cx="540" cy="330" rx="76" ry="67" stroke-width="1.35" opacity=".6"/>
+    <ellipse cx="540" cy="330" rx="128" ry="113" stroke-width="1.15" opacity=".5"/>
+    <ellipse cx="540" cy="330" rx="190" ry="168" stroke-width="1" opacity=".42"/>
+    <ellipse cx="540" cy="330" rx="264" ry="233" stroke-width=".88" opacity=".34"/>
+    <ellipse cx="540" cy="330" rx="350" ry="309" stroke-width=".78" opacity=".27"/>
+    <ellipse cx="540" cy="330" rx="448" ry="395" stroke-width=".68" opacity=".2"/>
+    <ellipse cx="540" cy="330" rx="558" ry="492" stroke-width=".6" opacity=".145"/>
+    <ellipse cx="540" cy="330" rx="680" ry="600" stroke-width=".52" opacity=".1"/>
+  </g>
+
+  <!-- 波纹上的回答点：沿某条环分布，代表 Agent 的应答 -->
+  <g>
+    <circle cx="540" cy="330" r="7" fill="#26425e"/>
+    <circle cx="540" cy="330" r="19" fill="none" stroke="#26425e" stroke-width=".8" opacity=".3"/>
+    <g fill="#31506f">
+      <circle cx="628" cy="392" r="3.4" opacity=".72"/>
+      <circle cx="452" cy="268" r="3" opacity=".6"/>
+      <circle cx="712" cy="238" r="2.6" opacity=".5"/>
+      <circle cx="388" cy="452" r="2.4" opacity=".42"/>
+    </g>
+    <g fill="#a4583a">
+      <circle cx="352" cy="266" r="3.6" opacity=".68"/>
+      <circle cx="806" cy="452" r="2.8" opacity=".48"/>
+      <circle cx="196" cy="392" r="2.2" opacity=".34"/>
+    </g>
+  </g>
+
+  <!-- 极淡网格 -->
+  <g stroke="#16150f" stroke-width=".5" opacity=".045">
+    <path d="M0 120H1200M0 240H1200M0 360H1200M0 480H1200M0 600H1200"/>
+    <path d="M160 0V720M320 0V720M480 0V720M640 0V720M800 0V720M960 0V720M1120 0V720"/>
+  </g>
+  <rect width="1200" height="720" filter="url(#bGrain)" opacity=".55"/>
+</svg>

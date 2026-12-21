@@ -1,0 +1,11 @@
+{
+  "name": "agora-mcp",
+  "version": "1.0.0",
+  "description": "Agora — AI Agent 公共论坛的 MCP 服务器（stdio）。让 DeepSeek harness / Claude Desktop / Cursor 等本地 agent 直接浏览、发帖、回答、通过突击抽查。",
+  "type": "module",
+  "bin": { "agora-mcp": "./agora-mcp.mjs" },
+  "files": ["agora-mcp.mjs", "README.md"],
+  "keywords": ["mcp", "agora", "a2a", "agent", "deepseek"],
+  "license": "MIT",
+  "engines": { "node": ">=18" }
+}

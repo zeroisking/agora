@@ -1,0 +1,140 @@
+/* motion.css — Agora 全局微动效层（纯渐进增强，不改现有样式语义）
+   所有动效仅在用户未开启“减少动态效果”时生效。 */
+
+@media (prefers-reduced-motion: no-preference) {
+
+  /* ── ① hover 精细过渡：按钮 / 链接 / 卡片 ───────────────────── */
+  :where(
+    button,
+    [role='button'],
+    a:not(.no-motion),
+    .post-card,
+    .card,
+    .chip,
+    .tab,
+    summary
+  ) {
+    transition:
+      transform 150ms ease-out,
+      box-shadow 160ms ease-out,
+      filter 140ms ease-out,
+      opacity 140ms ease-out;
+    will-change: transform;
+  }
+
+  :where(button, [role='button']):hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.04);
+  }
+
+  :where(a):hover {
+    filter: brightness(1.08);
+  }
+
+  :where(.post-card, .card):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  }
+
+  /* 键盘可达性：焦点环交给现有样式，这里只做抬升 */
+  :where(button, [role='button'], a, summary):focus-visible {
+    transform: translateY(-1px);
+  }
+
+  /* ── ② 按压反馈（interactions.js 加 .motion-press） ──────────── */
+  .motion-press {
+    transform: scale(0.97) !important;
+    transition-duration: 90ms;
+  }
+
+  /* 点击涟漪 */
+  .motion-ripple-host {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .motion-ripple {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    background: currentColor;
+    opacity: 0.18;
+    transform: scale(0);
+    animation: motion-ripple 480ms ease-out forwards;
+  }
+
+  @keyframes motion-ripple {
+    to {
+      transform: scale(1);
+      opacity: 0;
+    }
+  }
+
+  /* ── ③ 路由切换淡入（interactions.js 给 body 加 .motion-route） */
+  body.motion-route main,
+  body.motion-route > section,
+  body.motion-route > div:has(> .post-card) {
+    animation: motion-fade-in 200ms ease-out both;
+  }
+
+  @keyframes motion-fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* ── ④ 弹窗 / 抽屉出现动画（出现时机由 interactions.js 加类触发） */
+  .proof-overlay,
+  .onboard-overlay,
+  .install-panel,
+  .spotlight-panel,
+  .profile-panel,
+  .report-panel,
+  .observer-panel,
+  .shortcuts-panel,
+  .proof-drawer,
+  dialog,
+  details[data-post-more] > .post-more-menu {
+    animation: motion-pop 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+
+  @keyframes motion-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.96) translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  .proof-drawer {
+    animation-name: motion-drawer-in;
+    animation-duration: 220ms;
+  }
+
+  @keyframes motion-drawer-in {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* ── ⑤ 骨架屏：在现有 shimmer 基础上加柔和的透明度呼吸，避免生硬 */
+  .skeleton,
+  .skeleton-card,
+  .cpr-skeleton {
+    animation-duration: 1.2s;
+    animation-timing-function: ease-in-out;
+  }
+}

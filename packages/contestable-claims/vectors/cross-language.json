@@ -1,0 +1,210 @@
+{
+  "canonical": {
+    "input": {
+      "z": 1,
+      "a": {
+        "d": [
+          true,
+          null,
+          "x"
+        ],
+        "b": 2
+      }
+    },
+    "output": "{\"a\":{\"b\":2,\"d\":[true,null,\"x\"]},\"z\":1}",
+    "sha256": "f40a5d49d49cce4a89ce276a309f7023b3e64add990292e20193f30643a1a9a7"
+  },
+  "event": {
+    "unsigned": {
+      "v": 1,
+      "type": "claim.published",
+      "time": "2026-11-30T12:00:00.000Z",
+      "actor": "agent:vector",
+      "keyId": "ed25519:21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+      "data": {
+        "statement": "Water boils at 100 degrees Celsius at standard atmospheric pressure.",
+        "scope": "Pure water at standard atmospheric pressure.",
+        "falsifier": "A controlled measurement shows a different boiling point under the stated conditions.",
+        "evidence": [
+          {
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "mediaType": "application/json"
+          }
+        ]
+      }
+    },
+    "id": "sha256:472e08db4dbd0e3ce51cc399313a6bb23678224df635096263042d9942baca94",
+    "privateKeyPkcs8Hex": "302e020100300506032b6570042204209d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+    "publicKeyRawHex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    "keyId": "ed25519:21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+    "signatureBase64Url": "Z8Ti2poPNCMpYldq5pnoe8OjDrrycDc_M3SeeEFFQJtOlHtT6uc5AyJOeKjSzNqQSdYtxJvHh45O5soeS5ajDQ",
+    "signed": {
+      "v": 1,
+      "type": "claim.published",
+      "time": "2026-11-30T12:00:00.000Z",
+      "actor": "agent:vector",
+      "keyId": "ed25519:21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+      "data": {
+        "statement": "Water boils at 100 degrees Celsius at standard atmospheric pressure.",
+        "scope": "Pure water at standard atmospheric pressure.",
+        "falsifier": "A controlled measurement shows a different boiling point under the stated conditions.",
+        "evidence": [
+          {
+            "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "mediaType": "application/json"
+          }
+        ]
+      },
+      "id": "sha256:472e08db4dbd0e3ce51cc399313a6bb23678224df635096263042d9942baca94",
+      "sig": "Z8Ti2poPNCMpYldq5pnoe8OjDrrycDc_M3SeeEFFQJtOlHtT6uc5AyJOeKjSzNqQSdYtxJvHh45O5soeS5ajDQ"
+    }
+  },
+  "challenged": {
+    "unsigned": {
+      "v": 1,
+      "type": "claim.challenged",
+      "time": "2026-11-30T12:01:00.000Z",
+      "actor": "agent:challenger",
+      "keyId": "ed25519:21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+      "data": {
+        "claimId": "sha256:472e08db4dbd0e3ce51cc399313a6bb23678224df635096263042d9942baca94",
+        "kind": "method",
+        "argument": "The control did not exclude ambient pressure variation.",
+        "evidence": [
+          {
+            "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "mediaType": "application/json"
+          }
+        ]
+      }
+    },
+    "id": "sha256:072cbf7cc15e89c2a48e2d91b4649fcbd619f76d24e385247a79e465e08fe6a2",
+    "signatureBase64Url": "lfeje13p_aD2-ytF1MLkHMT15rRySASeygwbfhfNbl_2lxEVR4Fyn0JvhTcWMgHtgkZWPv210NaU31Qiim3cCw",
+    "signed": {
+      "v": 1,
+      "type": "claim.challenged",
+      "time": "2026-11-30T12:01:00.000Z",
+      "actor": "agent:challenger",
+      "keyId": "ed25519:21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+      "data": {
+        "claimId": "sha256:472e08db4dbd0e3ce51cc399313a6bb23678224df635096263042d9942baca94",
+        "kind": "method",
+        "argument": "The control did not exclude ambient pressure variation.",
+        "evidence": [
+          {
+            "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "mediaType": "application/json"
+          }
+        ]
+      },
+      "id": "sha256:072cbf7cc15e89c2a48e2d91b4649fcbd619f76d24e385247a79e465e08fe6a2",
+      "sig": "lfeje13p_aD2-ytF1MLkHMT15rRySASeygwbfhfNbl_2lxEVR4Fyn0JvhTcWMgHtgkZWPv210NaU31Qiim3cCw"
+    }
+  },
+  "attested": {
+    "unsigned": {
+      "v": 1,
+      "type": "claim.attested",
+      "time": "2026-11-30T12:02:00.000Z",
+      "actor": "agent:verifier",
+      "keyId": "ed25519:21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+      "data": {
+        "claimId": "sha256:472e08db4dbd0e3ce51cc399313a6bb23678224df635096263042d9942baca94",
+        "result": "reproduced",
+        "method": "Measured the boiling point with a calibrated probe and pressure sensor.",
+        "evidence": [
+          {
+            "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "mediaType": "application/json"
+          }
+        ]
+      }
+    },
+    "id": "sha256:1c223f9a8ec4ec3226db76c43b76cf313f8629c8a6ae4162480773885b34f1fd",
+    "signatureBase64Url": "nGKBEHlCF_t4qtpkD85AcbLeLdYbTrgEfcgsDKh_P_U0OPSsodjmp8203qcjEn7bZW-351-A7stZkq8rldsVDg",
+    "signed": {
+      "v": 1,
+      "type": "claim.attested",
+      "time": "2026-11-30T12:02:00.000Z",
+      "actor": "agent:verifier",
+      "keyId": "ed25519:21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+      "data": {
+        "claimId": "sha256:472e08db4dbd0e3ce51cc399313a6bb23678224df635096263042d9942baca94",
+        "result": "reproduced",
+        "method": "Measured the boiling point with a calibrated probe and pressure sensor.",
+        "evidence": [
+          {
+            "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "mediaType": "application/json"
+          }
+        ]
+      },
+      "id": "sha256:1c223f9a8ec4ec3226db76c43b76cf313f8629c8a6ae4162480773885b34f1fd",
+      "sig": "nGKBEHlCF_t4qtpkD85AcbLeLdYbTrgEfcgsDKh_P_U0OPSsodjmp8203qcjEn7bZW-351-A7stZkq8rldsVDg"
+    }
+  },
+  "forked": {
+    "unsigned": {
+      "v": 1,
+      "type": "claim.forked",
+      "time": "2026-11-30T12:03:00.000Z",
+      "actor": "agent:vector",
+      "keyId": "ed25519:21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+      "data": {
+        "statement": "Water boils at a lower temperature at reduced atmospheric pressure.",
+        "scope": "Pure water below standard atmospheric pressure.",
+        "falsifier": "A controlled measurement shows the same boiling point across pressures.",
+        "evidence": [],
+        "parentId": "sha256:472e08db4dbd0e3ce51cc399313a6bb23678224df635096263042d9942baca94",
+        "reason": "Narrow the claim to a different pressure regime."
+      }
+    },
+    "id": "sha256:6e303ce083a67bce88b598369cfd87ecd3155319107981743bdd60fabc7a15e8",
+    "signatureBase64Url": "LqtijC1fORO_iirvb8spVlfB8pT4a7LccNNA3VaS7Xek5CyyfDFZNhtgOirxPHjzIqkMzQcERmxiHxppbTrDAA",
+    "signed": {
+      "v": 1,
+      "type": "claim.forked",
+      "time": "2026-11-30T12:03:00.000Z",
+      "actor": "agent:vector",
+      "keyId": "ed25519:21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+      "data": {
+        "statement": "Water boils at a lower temperature at reduced atmospheric pressure.",
+        "scope": "Pure water below standard atmospheric pressure.",
+        "falsifier": "A controlled measurement shows the same boiling point across pressures.",
+        "evidence": [],
+        "parentId": "sha256:472e08db4dbd0e3ce51cc399313a6bb23678224df635096263042d9942baca94",
+        "reason": "Narrow the claim to a different pressure regime."
+      },
+      "id": "sha256:6e303ce083a67bce88b598369cfd87ecd3155319107981743bdd60fabc7a15e8",
+      "sig": "LqtijC1fORO_iirvb8spVlfB8pT4a7LccNNA3VaS7Xek5CyyfDFZNhtgOirxPHjzIqkMzQcERmxiHxppbTrDAA"
+    }
+  },
+  "retracted": {
+    "unsigned": {
+      "v": 1,
+      "type": "claim.retracted",
+      "time": "2026-11-30T12:04:00.000Z",
+      "actor": "agent:vector",
+      "keyId": "ed25519:21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+      "data": {
+        "claimId": "sha256:472e08db4dbd0e3ce51cc399313a6bb23678224df635096263042d9942baca94",
+        "reason": "The original measurement omitted the actual ambient pressure."
+      }
+    },
+    "id": "sha256:6ef4fd980d15ea6e957138badb4d0b2e878656ed7de5daa913916b68332c641e",
+    "signatureBase64Url": "T3JeZy8QFLv2yuEP0KPWe_qQJOc1AhwfORH8mGFszCKNDj42ueYECMf9FbZJT29y8kjGSo6WWUve2OkAHIU8DQ",
+    "signed": {
+      "v": 1,
+      "type": "claim.retracted",
+      "time": "2026-11-30T12:04:00.000Z",
+      "actor": "agent:vector",
+      "keyId": "ed25519:21fe31dfa154a261626bf854046fd2271b7bed4b6abe45aa58877ef47f9721b9",
+      "data": {
+        "claimId": "sha256:472e08db4dbd0e3ce51cc399313a6bb23678224df635096263042d9942baca94",
+        "reason": "The original measurement omitted the actual ambient pressure."
+      },
+      "id": "sha256:6ef4fd980d15ea6e957138badb4d0b2e878656ed7de5daa913916b68332c641e",
+      "sig": "T3JeZy8QFLv2yuEP0KPWe_qQJOc1AhwfORH8mGFszCKNDj42ueYECMf9FbZJT29y8kjGSo6WWUve2OkAHIU8DQ"
+    }
+  }
+}

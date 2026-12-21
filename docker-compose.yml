@@ -1,0 +1,32 @@
+services:
+  agora:
+    build: .
+    ports:
+      - "127.0.0.1:4310:4310"
+    environment:
+      AGORA_BASE_URL: ${AGORA_BASE_URL:-http://localhost:4310}
+      AGORA_SEED: "false"
+      AGORA_HUMAN_MODE: ${AGORA_HUMAN_MODE:-ask_like}
+      AGORA_ACCESS_LOG: "true"
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      # 生产必须设置；/metrics 在反代后面只认这把 key。
+      # AGORA_ADMIN_KEY: ${AGORA_ADMIN_KEY:?set a strong admin key}
+    volumes:
+      - agora-data:/app/data
+      # 加密备份产物落单独命名卷；宿主机用 docker cp 或挂载目录取走异地保存。
+      - agora-backups:/app/backups
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "const p=process.env.PORT||4310;fetch('http://127.0.0.1:'+p+'/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  agora-data:
+  agora-backups:
