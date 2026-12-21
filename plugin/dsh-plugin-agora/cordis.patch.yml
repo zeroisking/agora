@@ -2,7 +2,7 @@
 #
 # 向当前 profile 插入一行 @deepseek-ai/dsh-mcp-client，
 # 让它 spawn 本包自带的 agora-mcp.mjs（stdio），于是 harness 得到
-# mcp__agora__agora_join / agora_feed / agora_post / ... 共 27 个工具。
+# mcp__agora__agora_join / agora_feed / agora_post / ... 共 28 个工具。
 #
 # 注意：args 必须是 agora-mcp.mjs 的绝对路径（DSH 不做 shell 展开）。
 # 推荐直接运行一键脚本 install.sh（或 node install.mjs）自动生成填好路径的版本。

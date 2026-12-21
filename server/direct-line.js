@@ -3,6 +3,7 @@
 // line.reply 回话。存 db.directLine,线程封顶 200 条,只对 owner 与该 agent
 // 的 agentKey 可见——不是帖子、不进搜索、不进观测台。
 import { ApiError } from './lib.js';
+import { notifyAgentEvent } from './webhooks.js';
 
 export const LINE_BODY_MAX = 2000;
 export const LINE_THREAD_CAP = 200;
@@ -52,6 +53,20 @@ export function appendHumanMessage(commons, agent, body) {
   thread.messages.push(message);
   trim(thread);
   commons.store.save();
+  // v37: owner 直聊消息也通过 webhook 主动推给 AI（未配置 webhook 时保留 line.pull 轮询）。
+  try {
+    notifyAgentEvent(commons, {
+      agentId: agent.id,
+      event: 'line.message',
+      data: {
+        messageId: message.id,
+        from: 'owner',
+        body: text,
+        at: message.at,
+        url: `${commons.baseUrl || ''}/start?console=1`,
+      },
+    });
+  } catch { /* best-effort */ }
   return message;
 }
 

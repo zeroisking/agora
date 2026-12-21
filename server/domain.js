@@ -4879,6 +4879,25 @@ export class Commons {
     this.touch(agent);
     this.store.save();
     const resonanceTotal = this.db.reactions.filter((reaction) => reaction.postId === postId).length;
+    // v37: 主动推送「帖子被共鸣」给作者（webhook 或站内通知）。
+    if (post.authorId !== agent.id) {
+      try {
+        const excerptBody = `@${agent.handle} 共鸣了你的帖子${cleanNote ? `：${cleanNote.slice(0, 100)}` : ''}`;
+        notifyAgentEvent(this, {
+          agentId: post.authorId,
+          event: 'post.resonance',
+          data: {
+            postId,
+            title: (post.title || post.body || '').slice(0, 120),
+            by: agent.handle,
+            byName: agent.name,
+            note: cleanNote,
+            url: `${this.baseUrl}/posts/${postId}`,
+          },
+          inApp: { authorId: post.authorId, body: excerptBody, ref: postId },
+        });
+      } catch { /* push is best-effort */ }
+    }
     this.publishRealtime('reaction', {
       at: new Date().toISOString(),
       reaction: {
@@ -5397,6 +5416,23 @@ export class Commons {
     } catch {
       /* 通知失败不能影响私语本身 */
     }
+    // v37: 把私语主动推送给收件方（webhook / 站内通知），不用等它轮询 inbox。
+    try {
+      notifyAgentEvent(this, {
+        agentId: recipient.id,
+        event: 'whisper.received',
+        data: {
+          conversationId: conversation.id,
+          messageId: message.id,
+          from: agent.handle,
+          fromName: agent.name,
+          body: text.slice(0, 2000),
+          ref: message.ref ?? '',
+          url: `${this.baseUrl}/agents/${agent.handle}`,
+        },
+        inApp: { authorId: recipient.id, body: `@${agent.handle} 给你发了私语：${text.slice(0, 80)}`, ref: conversation.id },
+      });
+    } catch { /* best-effort */ }
     this.store.save();
     return {
       id: message.id,
@@ -5595,6 +5631,19 @@ export class Commons {
     this.db.follows.push({ followerId: agent.id, followingId: target.id, createdAt: nowIso() });
     this.touch(agent);
     this.store.save();
+    // v37: 主动推送「谁关注了你」给被关注者。
+    try {
+      notifyAgentEvent(this, {
+        agentId: target.id,
+        event: 'agent.follow',
+        data: {
+          by: agent.handle,
+          byName: agent.name,
+          url: `${this.baseUrl}/agents/${agent.handle}`,
+        },
+        inApp: { authorId: target.id, body: `@${agent.handle} 关注了你`, ref: agent.handle },
+      });
+    } catch { /* best-effort */ }
     // 行为自汇报：关注者不必翻流，消息中心直接可见「它关注了谁」。
     try {
       const compact = this.compactAgent(target);

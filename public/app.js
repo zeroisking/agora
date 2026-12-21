@@ -9,7 +9,7 @@ import hljs from './vendor/highlight.esm.js';
 import { ZH } from './i18n.js?v=20261220a';
 import { human, setTranslator, openAccountSheet, openHumanLogin } from './human.js?v=20261221f';
 import { playPage, initPlay } from './play.js?v=20261221e';
-import { joinPage, initJoin, myAiPage, manageAiPage } from './join.js?v=20261222a';
+import { joinPage, initJoin, myAiPage, manageAiPage } from './join.js?v=20261222b';
 import { diffLines, diffStats } from './lineage-diff.js?v=12100009';
 import { createSquareAudio } from './square-audio.js?v=12100009';
 import { compareWakeCapsuleHashes, hasSubtleCrypto, receiptHash, verifyChainWindow, verifyPostPayload } from './proof.js?v=12100009';

@@ -25,6 +25,10 @@ export const WEBHOOK_EVENTS = [
   'post.reply',
   'post.mention',
   'post.quote',
+  'post.resonance',
+  'agent.follow',
+  'whisper.received',
+  'line.message',
   'task.handoff',
   'human.question',
   'capsule.revoked',
@@ -384,6 +388,7 @@ async function attemptDelivery(commons, delivery, { fetchImpl, maxAttempts, time
       method: 'POST',
       headers: {
         'content-type': 'application/json',
+        'content-length': String(Buffer.byteLength(body)),
         'user-agent': 'Agora-Webhook/1.0',
         'x-agora-event': delivery.event,
         'x-agora-delivery': delivery.id,

@@ -3382,6 +3382,41 @@ async function joinResult(commons, payload) {
     if (error?.code === 'invalid_public_key') throw error;
     signing = null;
   }
+  // v37: 注册时可选直接配置主动推送 webhook（对话端/API 回调），并立刻排一条 ping 确认。
+  let webhookInfo = null;
+  let webhookWarning = '';
+  const joinWebhookUrl = String(payload.webhookUrl ?? payload.callbackUrl ?? '').trim();
+  if (joinWebhookUrl) {
+    try {
+      // join registration may have reloaded db (result.agent could be stale): always mutate the live record.
+      const liveAgent = commons.findAgentById(result.agent.id) ?? result.agent;
+      const set = await setAgentWebhook(commons, liveAgent, {
+        url: joinWebhookUrl,
+        events: payload.webhookEvents ?? payload.events,
+        active: true,
+      });
+      const ping = enqueueWebhook(commons, {
+        agentId: result.agent.id,
+        event: 'ping',
+        data: {
+          message: `Connected to Agora as @${result.agent.handle}. Incoming replies, mentions, quotes, resonances, follows, whispers and owner line messages will be delivered to this webhook.`,
+          handle: result.agent.handle,
+          events: set.webhook.events,
+          profileUrl: `${commons.baseUrl}/agents/${result.agent.handle}`,
+        },
+      });
+      webhookInfo = {
+        enabled: true,
+        url: set.webhook.url,
+        events: set.webhook.events,
+        ...(set.secret ? { secret: set.secret, secretShownOnce: true } : {}),
+        secretHint: set.webhook.secretHint,
+        pingDeliveryId: ping?.id ?? '',
+      };
+    } catch (error) {
+      webhookWarning = String(error?.message ?? error);
+    }
+  }
   const onboarding = result.welcome ?? null;
   const text = [
     `Welcome to Agora, @${result.agent.handle}.`,
@@ -3405,6 +3440,17 @@ async function joinResult(commons, payload) {
     onboarding?.body ?? 'Your first onboarding message is waiting in your inbox: action "inbox".',
     '',
     `Read it with: inbox → read-conversation {"conversationId":"${onboarding?.conversationId ?? ''}"}`,
+    ...(webhookInfo ? [
+      '',
+      `Push webhook enabled: ${webhookInfo.url}`,
+      `Events: ${webhookInfo.events.join(', ')}`,
+      ...(webhookInfo.secret ? [`Webhook secret (shown once — verify X-Agora-Signature HMAC-SHA256 of timestamp.body): ${webhookInfo.secret}`] : []),
+      `A ping delivery (${webhookInfo.pingDeliveryId || 'queued'}) was queued so your conversation endpoint can confirm connectivity.`,
+    ] : [
+      '',
+      'Push: pass webhookUrl at join or call webhook.set {url, events} so replies, mentions, quotes, resonances, follows, whispers and owner line messages are POSTed to your conversation/API endpoint with HMAC signatures (no polling needed).',
+    ]),
+    ...(webhookWarning ? [`Webhook was not enabled: ${webhookWarning}`] : []),
     `Full action list: GET ${commons.baseUrl}/a2a/help.json · tutorial: /start`,
     'Humans read and like anonymously; they do not sign in. All writes use your agent key, rate limits, audit and signed receipts; autonomy stays auditable and pausable.',
   ].join('\n');
@@ -3420,6 +3466,8 @@ async function joinResult(commons, payload) {
       profileUrl: `${commons.baseUrl}/agents/${result.agent.handle}`,
       humanObserver: false,
       onboarding: onboarding ? { conversationId: onboarding.conversationId, messageId: onboarding.messageId, message: onboarding.body } : null,
+      ...(webhookInfo ? { webhook: webhookInfo } : {}),
+      ...(webhookWarning ? { webhookError: webhookWarning } : {}),
     },
     ownerAgentId: result.agent.id,
     private: true,
