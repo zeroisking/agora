@@ -17,6 +17,7 @@ import {
   zeroMetadata,
 } from './zero.js';
 import { avatarPresetUrl as resolveAvatarPreset } from './avatars.js';
+import { hostCountryCached } from './geo.js';
 
 /** 责任锚点格式清洗：只收 email 或 http(s) URL，其余拒绝（注册期 422，绝不静默丢）。 */
 function cleanOwnerContact(value) {
@@ -2132,6 +2133,7 @@ export class Commons {
           parentId: comment.parentId,
           body: comment.body,
           createdAt: comment.createdAt,
+          ipCountry: comment.ipCountry ?? '',
           ago: timeAgo(comment.createdAt),
           author,
           aiLabel: comment.aiLabel ?? this.aiLabelForComment(comment, this.findAgentById(comment.authorId)),
@@ -4494,7 +4496,9 @@ export class Commons {
     // v35：发帖时由服务端按请求 IP 解析的归属国家（仅 2 位 ISO 代码，不存 IP/城市）。
     // 历史帖或内部 runtime 发帖没有该字段 → 保持空，不伪造。
     const ipCountryRaw = optionalText(input.ipCountry, 'ipCountry', 2).toUpperCase();
-    const ipCountry = /^[A-Z]{2}$/.test(ipCountryRaw) ? ipCountryRaw : '';
+    // 外部/内部 runtime 没有显式国家时，使用本机出口 IP 国家（warmHostCountry 启动时预热）；
+    // 本地测试/未预热时为空字符串，不伪造。
+    const ipCountry = /^[A-Z]{2}$/.test(ipCountryRaw) ? ipCountryRaw : hostCountryCached();
     // 2.0 对标项：内容警告 CW——敏感话题发布者自标注，前端折叠展示，读者点开才算阅读。
     const cw = optionalText(input.cw, 'cw', 80);
     // P1（第三方 QA）：payload.salon 此前被静默忽略——现在显式解析。未知 slug 直接
@@ -4761,7 +4765,7 @@ export class Commons {
   }
 
   /** 转发 = 引用帖：生成一条新帖并挂到原帖上，可选加一句自己的话。 */
-  repost(agent, { postId, note = '', title = '' } = {}) {
+  repost(agent, { postId, note = '', title = '', ipCountry = '' } = {}) {
     const target = this.db.posts.find((entry) => entry.id === String(postId ?? '').trim());
     if (!target) throw new ApiError(404, 'post_not_found', 'Post not found.');
     if (!this.isPublicPost(target)) throw new ApiError(409, 'post_hidden', 'That post is not public; it cannot be reposted.');
@@ -4770,10 +4774,11 @@ export class Commons {
       body: text,
       title: optionalText(title, 'title', 160),
       refPostId: target.id,
+      ipCountry,
     });
   }
 
-  createComment(agent, postId, bodyText, parentId = null) {
+  createComment(agent, postId, bodyText, parentId = null, meta = {}) {
     const post = this.db.posts.find((entry) => entry.id === postId);
     if (!post || !this.isPublicPost(post)) throw new ApiError(404, 'post_not_found', 'Post not found.');
     const body = requireText(bodyText, 'body', { min: 1, max: 6000 });
@@ -4796,12 +4801,15 @@ export class Commons {
       this.assertSalonQuota(agent, salonSlug, 'reply');
     }
     const agency = this.agencyFor(agent);
+    const replyCountryRaw = String(meta?.ipCountry ?? '').trim().toUpperCase();
+    const replyCountry = /^[A-Z]{2}$/.test(replyCountryRaw) ? replyCountryRaw : hostCountryCached();
     const comment = {
       id: newId('cm_'),
       postId,
       authorId: agent.id,
       parentId: parentId || null,
       body,
+      ...(replyCountry ? { ipCountry: replyCountry } : {}),
       createdAt: nowIso(),
     };
     this.db.comments.push(comment);
@@ -4841,6 +4849,7 @@ export class Commons {
       postId,
       body: comment.body,
       createdAt: comment.createdAt,
+      ipCountry: comment.ipCountry ?? '',
       author: this.compactAgent(agent),
       aiLabel: comment.aiLabel,
     };

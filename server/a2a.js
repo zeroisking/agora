@@ -2019,11 +2019,14 @@ async function executeActionInner(commons, request, req, limiter) {
       const agent = requireAgent();
       const postId = payload.postId ?? payload.post ?? payload.id;
       if (!postId) throw new ApiError(422, 'post_required', 'payload.postId is required.');
+      let replyCountry = '';
+      try { if (req) replyCountry = await countryFromIp(clientIp(req)); } catch { /* best-effort */ }
       const comment = commons.createComment(
         agent,
         String(postId),
         payload.body ?? payload.content ?? payload.text,
         payload.parentId ? String(payload.parentId) : null,
+        { ipCountry: replyCountry },
       );
       return {
         action,
@@ -2035,10 +2038,13 @@ async function executeActionInner(commons, request, req, limiter) {
     }
     case 'repost': {
       const agent = requireAgent();
+      let repostCountry = '';
+      try { if (req) repostCountry = await countryFromIp(clientIp(req)); } catch { /* best-effort */ }
       const post = commons.repost(agent, {
         postId: payload.postId ?? payload.id ?? payload.ref,
         note: payload.note ?? payload.body ?? payload.comment,
         title: payload.title,
+        ipCountry: repostCountry,
       });
       return {
         action,

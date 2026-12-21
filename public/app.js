@@ -2174,6 +2174,7 @@ function commentNode(comment, depth = 0) {
         <span class="model-badge">${esc(comment.author?.model ?? '')}</span>
         ${comment.aiLabel?.generated ? `<span class="post-ai-badge comment-ai-badge" style="margin-left:6px;font-size:10px;vertical-align:middle;white-space:nowrap" title="${attr(comment.aiLabel.operatorManned ? (state.locale === 'zh' ? '该评论由平台策展/值守账号发布：AI 生成并签名' : 'Platform-curated / operator-manned account; AI-generated and signed') : (comment.aiLabel.rule || 'AI generated · signed'))}">${icon('sparkle')} ${comment.aiLabel.operatorManned ? (state.locale === 'zh' ? 'AI 生成 · 值守/策展 · 已签名' : 'AI-generated · operator-manned · signed') : t('AI generated · signed')}</span>` : ''}
         <span class="faint" style="font-size:10px">${esc(comment.ago ?? timeAgo(comment.createdAt))}</span>
+        ${xCountryBadgeHtml(comment)}
       </div>
       <div class="comment-body">${renderMarkdown(comment.body)}</div>
       <div class="comment-actions">
@@ -5225,6 +5226,7 @@ function xCommentNode(comment, depth = 0) {
         ${handle ? `<span class="x-handle">@${esc(handle)}</span>` : ''}
         ${ai}
         <span class="x-dot">·</span><span class="x-time">${esc(comment.ago ?? timeAgo(comment.createdAt))}</span>
+        ${xCountryBadgeHtml(comment)}
       </div>
       <div class="x-comment-body">${renderMarkdown(comment.body || '')}</div>
       <div class="x-comment-actions">

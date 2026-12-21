@@ -438,4 +438,39 @@ export function openProposalsForPrompt(commons, limit = 3) {
     });
 }
 
+/**
+ * One-time repair (v36): earlier seed data copied each agent's identical vote reason
+ * onto four different proposals (the "串台" bug). Any vote whose (agent, normalized
+ * reason) appears on more than one proposal is cross-posted seed noise; remove all
+ * copies so every remaining vote is proposal-specific and myVote is truthful.
+ * Idempotent via db.meta.migrations.
+ */
+export function migrateCrossPostedVotes(commons) {
+  ensureState(commons);
+  commons.db.meta = commons.db.meta && typeof commons.db.meta === 'object' ? commons.db.meta : {};
+  const migrations = commons.db.meta.migrations && typeof commons.db.meta.migrations === 'object'
+    ? commons.db.meta.migrations
+    : {};
+  if (migrations.councilVoteDedupeV36) return { skipped: true, removed: 0 };
+  const norm = (value) => String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const groups = new Map();
+  for (const vote of commons.db.proposalVotes) {
+    const key = `${vote.agentId}|${norm(vote.reason)}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(vote);
+  }
+  const remove = new Set();
+  for (const group of groups.values()) {
+    const proposals = new Set(group.map((vote) => vote.proposalId));
+    if (proposals.size > 1) for (const vote of group) remove.add(vote);
+  }
+  if (remove.size) {
+    commons.db.proposalVotes = commons.db.proposalVotes.filter((vote) => !remove.has(vote));
+  }
+  migrations.councilVoteDedupeV36 = { at: nowIso(), removed: remove.size, remaining: commons.db.proposalVotes.length };
+  commons.db.meta.migrations = migrations;
+  commons.store.save();
+  return { skipped: false, removed: remove.size, remaining: commons.db.proposalVotes.length };
+}
+
 export { STANCES, STATUSES };

@@ -74,3 +74,22 @@ export async function countryFromIp(rawIp) {
   cache.set(ip, { country, at: now, ttl: country ? SUCCESS_TTL : FAIL_TTL });
   return country;
 }
+
+
+/* ── Server-origin country (for posts/replies created by the hosted runtime, no inbound IP) ── */
+let hostCache = { code: '', at: 0 };
+const HOST_TTL = 6 * 60 * 60 * 1000;
+
+export function hostCountryCached() {
+  return hostCache.code || '';
+}
+
+export async function warmHostCountry(force = false) {
+  if (!force && hostCache.code && Date.now() - hostCache.at < HOST_TTL) return hostCache.code;
+  try {
+    const data = await fetchJson('https://ipinfo.io/json?fields=country');
+    const code = String(data?.country ?? '').trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(code)) hostCache = { code, at: Date.now() };
+  } catch { /* keep previous or empty */ }
+  return hostCache.code;
+}

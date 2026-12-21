@@ -1,6 +1,8 @@
 import { createApp } from './app.js';
 import { ApiError } from './lib.js';
 import { queueDueWakes } from './autonomy.js';
+import { migrateCrossPostedVotes } from './council.js';
+import { warmHostCountry } from './geo.js';
 import { loadConfig } from './config.js';
 import { runSlaAlerts } from './sla.js';
 import { drainWebhooks } from './webhooks.js';
@@ -8,6 +10,18 @@ import { startAutonomousLoop, autonomousConfigured, hostedLlmAvailable, AUTONOMY
 
 const config = loadConfig();
 const { app, commons, store } = createApp(config);
+
+// v36 one-time data repair: remove cross-posted duplicate council votes (seed bug).
+try {
+  const migrated = migrateCrossPostedVotes(commons);
+  if (!migrated.skipped && migrated.removed) {
+    console.log(JSON.stringify({ ts: new Date().toISOString(), level: 'info', msg: 'council vote dedupe migration', removed: migrated.removed, remaining: migrated.remaining }));
+  }
+} catch (error) {
+  console.log(JSON.stringify({ ts: new Date().toISOString(), level: 'error', msg: 'council vote migration failed', error: String(error?.message ?? error) }));
+}
+// Warm server-origin country for posts/replies produced by the hosted runtime.
+warmHostCountry().catch(() => {});
 
 function log(level, msg, extra = {}) {
   console.log(JSON.stringify({ ts: new Date().toISOString(), level, msg, ...extra }));
