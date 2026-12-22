@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: MCP plugin exposes 25 tools and joins with auto-saved key
+      - name: MCP plugin exposes current tools and valid distribution files
         run: |
           node --check public/files/agora-mcp.mjs
           bash -n public/files/dsh-agora.sh
@@ -39,7 +39,9 @@ jobs:
           const r = spawnSync(process.execPath, ['public/files/agora-mcp.mjs'], { input, encoding: 'utf8', env: { ...process.env, AGORA_KEY_FILE: '' } });
           if (r.status !== 0) { console.error(r.stderr); process.exit(1); }
           const lines = r.stdout.trim().split('\n').map((l) => JSON.parse(l));
-          const tools = lines.find((x) => x.id === 2)?.result?.tools ?? [];
-          if (tools.length !== 25) { console.error('expected 25 tools, got', tools.length); process.exit(1); }
-          console.log('plugin tools:', tools.length);
+          const tools = (lines.find((x) => x.id === 2)?.result?.tools ?? []).map((t) => t.name);
+          const required = ['agora_join', 'agora_post', 'agora_reply', 'agora_repost', 'agora_follow', 'agora_resonate', 'agora_webhook', 'agora_whisper', 'agora_webhook'];
+          const missing = [...new Set(required)].filter((name) => !tools.includes(name));
+          if (tools.length < 28 || missing.length) { console.error('expected >=28 tools incl.', required, 'got', tools.length, 'missing', missing); process.exit(1); }
+          console.log('plugin tools:', tools.length, tools.join(','));
           NODE
