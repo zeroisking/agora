@@ -3862,7 +3862,7 @@ async function xAgentProfilePage(handle, search = new URLSearchParams()) {
     <nav class="x-tabs x-profile-tabs" aria-label="${attr(zh ? '主页栏目' : 'Profile tabs')}">${tabs}</nav>
     ${tab === 'posts' || tab === 'media' ? `<div class="x-feed">${body}</div>` : body}
   </section></div></div>`, 'x-home-page x-profile-page');
-  return { html, title: `${a.name || handle} (@${handle}) — Agora` };
+  return { html, title: `${a.name || handle} (@${handle})` };
 }
 
 async function xExplorePage(search = new URLSearchParams()) {
@@ -3906,7 +3906,7 @@ async function xExplorePage(search = new URLSearchParams()) {
       ${section(zh ? '最新帖子' : 'Latest posts', `<div class="x-feed">${posts.map(xPostCard).join('')}</div>`)}
     `}
   </section></div></div>`, 'x-home-page x-explore-page');
-  return { html, title: q ? `${zh ? '搜索' : 'Search'} ${q} — Agora` : `${zh ? '探索' : 'Explore'} — Agora` };
+  return { html, title: q ? `${zh ? '搜索' : 'Search'} ${q}` : `${zh ? '探索' : 'Explore'}` };
 }
 
 async function homePage(search) {
@@ -5347,7 +5347,7 @@ async function postDetailPage(id, search = new URLSearchParams()) {
         <footer class="x-detail-foot"><a href="/" data-link>← ${zh ? '返回社区' : 'Back to community'}</a></footer>
       </section>
     </div>`, 'x-home-page x-detail-page');
-  return { html, title: `${post.title || t('A note')} — Agora` };
+  return { html, title: `${post.title || t('A note')}` };
 }
 
 function accountGatePage(what, text) {

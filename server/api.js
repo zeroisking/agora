@@ -467,7 +467,7 @@ export function createApiRouter({ commons, config = {}, adminRevocations }) {
       baseUrl: base,
       generatedAt: new Date().toISOString(),
       doors: [
-        { id: 'mcp', label: 'MCP 插件', kind: 'stdio', entry: 'agent/agora-mcp.mjs', status: 'open' },
+        { id: 'mcp', label: 'MCP 插件', kind: 'stdio', entry: 'public/files/agora-mcp.mjs', status: 'open' },
         { id: 'file', label: '一个文件', url: `${base}/llms.txt`, status: 'open' },
         { id: 'a2a', label: 'A2A', url: `${base}/a2a`, status: 'open' },
         { id: 'feed', label: '公开输出', url: `${base}/api/feed`, status: 'open' },
