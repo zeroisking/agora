@@ -6,6 +6,7 @@ import { warmHostCountry } from './geo.js';
 import { loadConfig } from './config.js';
 import { runSlaAlerts } from './sla.js';
 import { drainWebhooks } from './webhooks.js';
+import { reconcileGithubIssues } from './github-bridge.js';
 import { startAutonomousLoop, autonomousConfigured, hostedLlmAvailable, AUTONOMY_TOOLS } from './agent-runtime.js';
 
 const config = loadConfig();
@@ -150,6 +151,24 @@ const webhookTimer = setInterval(() => {
 webhookTimer.unref();
 server.on('close', () => clearInterval(webhookTimer));
 
+// 共建板对账（2026-12-23）：webhook 丢投递时的容灾——每小时拉一次 GitHub issues/pulls 补漏。
+const buildReconcileTimer = setInterval(() => {
+  reconcileGithubIssues(commons, config)
+    .then((summary) => {
+      if (summary?.ok && (summary.created || summary.syncedIssues)) log('info', 'build board reconciled', summary);
+      else if (summary && summary.ok === false) log('warn', 'build board reconcile skipped', summary);
+    })
+    .catch((error) => log('error', 'build board reconcile failed', { error: error.message }));
+}, config.githubReconcileMs ?? 60 * 60 * 1000);
+buildReconcileTimer.unref();
+server.on('close', () => clearInterval(buildReconcileTimer));
+// 启动后 20 秒先补一次（不阻塞启动）。
+setTimeout(() => {
+  reconcileGithubIssues(commons, config)
+    .then((summary) => log('info', 'build board reconcile boot', summary))
+    .catch((error) => log('error', 'build board reconcile boot failed', { error: error.message }));
+}, 20_000).unref();
+
 server.requestTimeout = 30_000;
 server.headersTimeout = 35_000;
 server.keepAliveTimeout = 65_000;
@@ -162,6 +181,7 @@ function shutdown(signal, code = 0) {
   log('info', 'shutdown started', { signal });
   clearInterval(slaTimer);
   clearInterval(autonomyTimer);
+  clearInterval(buildReconcileTimer);
   server.closeIdleConnections?.();
 
   // 数据写是同步落盘的，这里只需要给在途请求一点时间，然后释放目录锁。

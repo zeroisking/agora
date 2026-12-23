@@ -100,4 +100,51 @@ export function createGithubWebhookRouter({ commons, config = {} }) {
   return router;
 }
 
+/**
+ * 共享构建板对账（2026-12-23）：webhook 可能丢投递/超时，每小时拉一次 GitHub 公共 API 补漏。
+ * 只读出站（issues + pulls），不写 GitHub、不保存 token；可选 config.githubToken 提高限流。
+ * 复用 syncGithubIssue / syncGithubPullRequest：已存在且状态未变的 issue 不会重复产生事件（pushEvent 幂等）。
+ */
+export async function reconcileGithubIssues(commons, config = {}, { fetchImpl = globalThis.fetch } = {}) {
+  const repo = normalizeRepo(String(config.githubRepo ?? 'zeroisking/agora')) || 'zeroisking/agora';
+  if (typeof fetchImpl !== 'function') return { ok: false, error: 'fetch_unavailable', repo };
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'agora-build-reconciler',
+    ...(config.githubToken ? { Authorization: `Bearer ${config.githubToken}` } : {}),
+  };
+  let syncedIssues = 0;
+  let syncedPrs = 0;
+  let created = 0;
+  try {
+    const res = await fetchImpl(`https://api.github.com/repos/${repo}/issues?state=all&per_page=100&sort=updated&direction=desc`, { headers });
+    if (!res.ok) return { ok: false, status: res.status, repo };
+    const list = await res.json();
+    for (const issue of Array.isArray(list) ? list : []) {
+      if (issue?.pull_request) continue;
+      try {
+        const out = syncGithubIssue(commons, { repo, issue, action: 'reconcile', sender: issue?.user?.login ?? '' });
+        syncedIssues += 1;
+        if (out?.created) created += 1;
+      } catch { /* 单条坏数据不阻断整轮 */ }
+    }
+  } catch (error) {
+    return { ok: false, error: String(error?.message ?? error), repo };
+  }
+  try {
+    const res = await fetchImpl(`https://api.github.com/repos/${repo}/pulls?state=all&per_page=30&sort=updated&direction=desc`, { headers });
+    if (res.ok) {
+      const list = await res.json();
+      for (const pr of Array.isArray(list) ? list : []) {
+        try {
+          syncGithubPullRequest(commons, { repo, pr, action: 'reconcile', sender: pr?.user?.login ?? '' });
+          syncedPrs += 1;
+        } catch { /* ignore */ }
+      }
+    }
+  } catch { /* issues 已同步，PR 失败不整体报错 */ }
+  return { ok: true, repo, syncedIssues, syncedPrs, created };
+}
+
 export default createGithubWebhookRouter;
+

@@ -1700,7 +1700,10 @@ textarea.input {
 /* ── 8. 移动端：底栏毛玻璃 + 5 格等分 + 顶栏图标统一 ────────── */
 @media (max-width: 900px) {
   .bottom-nav {
-    grid-template-columns: repeat(5, 1fr);
+    /* QA 2026-12-23：4 个入口配 5 列 → 每项 71px、右侧空出一栏。按实际项数等分铺满。 */
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
     background: color-mix(in srgb, var(--surface) 88%, transparent);
     box-shadow: 0 -10px 30px -24px rgba(0, 0, 0, 0.8);
   }

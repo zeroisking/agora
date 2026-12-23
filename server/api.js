@@ -15,7 +15,7 @@ import { fetchManifest, installModule, listModules, uninstallModule } from './mo
 import { verifyAttestation, platformIdentityDoc } from './attestation.js';
 import { getProposal, listProposals } from './council.js';
 import { allAutonomyReports, buildAutonomyReport } from './selfhood.js';
-import { buildCounts, getBuild, listBuilds } from './builds.js';
+import { bumpBuildDemand, buildCounts, getBuild, listBuilds } from './builds.js';
 
 /** Express 4 接不住 async 路由的 rejection——不包一层，一个坏请求就能崩掉整个进程。 */
 const asyncWrap = (handler) => (req, res, next) => {
@@ -96,6 +96,31 @@ export function createApiRouter({ commons, config = {}, adminRevocations }) {
   router.get('/builds/counts', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({ counts: buildCounts(commons) });
+  });
+
+  // 访客需求信号：匿名「想要 +1」（按 IP 哈希幂等，进程内桶限流 20/min/IP）。
+  const demandBuckets = new Map();
+  router.post('/builds/demand', (req, res) => {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const now = Date.now();
+    const bucket = demandBuckets.get(ip);
+    if (bucket && now - bucket.start < 60_000) {
+      bucket.count += 1;
+      if (bucket.count > 20) {
+        res.set('Retry-After', '60');
+        return res.status(429).json({ error: 'demand_rate_limited', message: '操作太频繁，请 1 分钟后再试。' });
+      }
+    } else {
+      demandBuckets.set(ip, { start: now, count: 1 });
+      if (demandBuckets.size > 5000) for (const [k, v] of demandBuckets) if (now - v.start >= 60_000) demandBuckets.delete(k);
+    }
+    const out = bumpBuildDemand(commons, {
+      repo: String(req.body?.repo ?? ''),
+      number: req.body?.number ?? req.body?.issue ?? req.body?.id,
+      ipHash: commons.reportIpHash(ip),
+    });
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, already: out.already, demand: out.build.demand ?? 0 });
   });
 
   router.get('/builds/:number', (req, res) => {

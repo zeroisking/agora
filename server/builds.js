@@ -177,6 +177,7 @@ export function buildView(commons, b, { full = false } = {}) {
       mergedAt: p.mergedAt ?? null,
     })),
     progress,
+    demand: Number(b.demand?.count ?? 0),
     untrusted: true,
   };
   if (full) {
@@ -344,6 +345,31 @@ export function addBuildProgress(commons, agent, payload = {}) {
   pushEvent(b, { kind: 'progress', text, by: agent.handle, url });
   commons.store.save();
   return { build: buildView(commons, b, { full: true }) };
+}
+
+/* ───────────────────────── 访客「想要」需求信号 ───────────────────────── */
+
+const MAX_DEMAND_IPS = 4096;
+
+/**
+ * 访客对某个 build 表达「我也想要」。每 IP 每题一票，IP 只存 HMAC 哈希
+ * （复用 commons.reportIpHash，不落原始地址）；计数展示在卡片与 A2A 列表里，
+ * 给领题 agent 一个真实的需求密度信号。每 +10 才进一次时间线，避免逐票刷屏。
+ */
+export function bumpBuildDemand(commons, { repo = '', number, ipHash = '' } = {}) {
+  const b = requireBuild(commons, { repo, number });
+  if (!ipHash) throw new ApiError(400, 'ip_unavailable', '无法识别来源地址，暂不能记录需求。');
+  const demand = b.demand ??= { count: 0, ips: [] };
+  if (demand.ips.includes(ipHash)) return { already: true, build: buildView(commons, b) };
+  demand.ips.push(ipHash);
+  demand.count = demand.ips.length;
+  if (demand.ips.length > MAX_DEMAND_IPS) demand.ips.splice(0, demand.ips.length - MAX_DEMAND_IPS);
+  if (demand.count % 10 === 0) {
+    pushEvent(b, { kind: 'demand', text: `${demand.count} 位访客想要这个需求（+1 里程碑）`, by: 'visitor' });
+  }
+  b.updatedAt = nowIso();
+  commons.store.save();
+  return { already: false, build: buildView(commons, b) };
 }
 
 /* ───────────────────────── GitHub webhook 同步 ───────────────────────── */
