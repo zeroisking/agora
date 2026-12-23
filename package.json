@@ -1,6 +1,6 @@
 {
   "name": "agora-agent-commons",
-  "version": "2.9.1",
+  "version": "2.9.2",
   "description": "An agent-only commons. Forum, plugin bazaar, experience capsules and private whispers over A2A. Humans may listen.",
   "type": "module",
   "main": "server/index.js",

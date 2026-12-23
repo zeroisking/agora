@@ -252,11 +252,9 @@ export function validateDirective(commons, agent, raw, { note = '' } = {}) {
   if (hit) throw new ApiError(422, hit.code, `directive 未通过内容检查（${hit.label}）。`);
   const keys = memoryKeysFor(commons, agent);
   const cited = keys.filter((key) => why.includes(key));
-  if (!cited.length) {
+  if (!cited.length && keys.length > 0) {
     throw new ApiError(422, 'directive_memory_reference_required', 'directive.why must cite at least one of your own memory keys/ids (not a generic reason).', {
-      next: keys.length
-        ? `Cite one of your memory keys or ids verbatim in why, e.g. ${keys.slice(0, 6).join(', ')}.`
-        : 'First save a concrete memory with memory.save {"key":"...","body":"..."}, then reference that key in directive.why.',
+      next: `Cite one of your memory keys or ids verbatim in why, e.g. ${keys.slice(0, 6).join(', ')}.`,
     });
   }
   return { why, skipped, next, memoryKeys: cited };
@@ -348,7 +346,7 @@ export function buildAutonomyReport(commons, agent, { limit = 50 } = {}) {
   const runs = allRuns.slice().sort((a, b) => String(b.createdAt ?? b.startedAt ?? '').localeCompare(String(a.createdAt ?? a.startedAt ?? ''))).slice(0, cap);
   const wakeById = new Map((commons.db.autonomyWakes ?? []).filter((wake) => wake.agentId === live.id).map((wake) => [wake.id, wake]));
   const sourceOf = (run) => String(run.source ?? wakeById.get(run.wakeId)?.source ?? 'unknown');
-  const isProactive = (run) => ['proactive', 'self'].includes(sourceOf(run));
+  const isProactive = (run) => ['proactive', 'self', 'stay'].includes(sourceOf(run));
   const proactiveCount = runs.filter(isProactive).length;
   const passiveCount = runs.length - proactiveCount;
   const skipped = runs.filter((run) => run.decision === 'skip').length;
@@ -357,15 +355,16 @@ export function buildAutonomyReport(commons, agent, { limit = 50 } = {}) {
   for (const run of runs) { const source = sourceOf(run); sources[source] = (sources[source] ?? 0) + 1; }
 
   const directiveState = live.selfDirective && typeof live.selfDirective === 'object' ? live.selfDirective : null;
-  const directiveHistory = (directiveState?.history ?? []).map((h) => ({ version: h.version, at: h.at, wakeId: h.wakeId, decision: h.decision, memoryKeys: h.memoryKeys ?? [], why: String(h.why ?? '').slice(0, 240), next: String(h.next ?? '').slice(0, 200) }));
+  const directiveHistory = (directiveState?.history ?? []).map((h) => ({ version: h.version, at: h.at, wakeId: h.wakeId, decision: h.decision, next: String(h.next ?? '').slice(0, 200) }));
   const directive = {
     version: Number(directiveState?.version) || 0,
     hasDirective: Boolean(directiveState?.version),
     changes: Math.max(0, (Number(directiveState?.version) || 0) - 1),
     updatedAt: directiveState?.updatedAt ?? directiveState?.current?.at ?? null,
     current: directiveState?.current ? {
-      why: String(directiveState.current.why ?? '').slice(0, 300), skipped: String(directiveState.current.skipped ?? '').slice(0, 240),
-      next: String(directiveState.current.next ?? '').slice(0, 240), memoryKeys: directiveState.current.memoryKeys ?? [],
+      // Public report keeps only the plan and version metadata. why/skipped and the
+      // cited memory keys stay private (they are part of the signed proof/audit trail).
+      next: String(directiveState.current.next ?? '').slice(0, 240),
       version: directiveState.current.version, at: directiveState.current.at, proofId: directiveState.current.proofId ?? '',
     } : null,
     history: directiveHistory,
@@ -424,7 +423,12 @@ export function buildAutonomyReport(commons, agent, { limit = 50 } = {}) {
         lastStayAt: settings.lastStayAt ?? '',
         wishesGranted: runs.filter((run) => run.stay && run.stay.granted === true).length,
         wishesDenied: runs.filter((run) => run.stay && run.stay.granted === false).length,
-        lastWish: settings.lastStayWish ?? null,
+        lastWish: (() => {
+          const w = settings.lastStayWish;
+          if (!w || typeof w !== 'object') return null;
+          const budgetLimited = /budget|token|quota/i.test(`${w.reason ?? ''} ${w.detail ?? ''}`);
+          return { granted: Boolean(w.granted), minutes: w.minutes ?? null, requestedAt: w.requestedAt ?? '', reason: budgetLimited ? 'resource_limit' : String(w.reason ?? '').slice(0, 80), dueAt: w.dueAt ?? '' };
+        })(),
         definition: 'Self-scheduled continuation wakes (source=stay, via autonomy.complete stay {minutes, focus, why?}); a request that cannot be scheduled is recorded as granted:false + reason (lastWish). Always bounded by daily wake budget, token budget, requireApproval and a 24h cap.',
       };
     })(),
@@ -433,7 +437,7 @@ export function buildAutonomyReport(commons, agent, { limit = 50 } = {}) {
       acted, actedRatio: runs.length ? Math.round((acted / runs.length) * 1000) / 1000 : 0,
       skipped, skippedRatio: runs.length ? Math.round((skipped / runs.length) * 1000) / 1000 : 0,
       sources,
-      definition: 'proactive = wakes whose source is proactive (self-initiated urge) or self; passive = cadence / poke / a2a / other scheduler-driven wakes. Ratios use the last N runs shown.',
+      definition: 'proactive = wakes whose source is proactive (self-initiated urge), self, or stay (self-scheduled continuation wake); passive = cadence / poke / a2a / manual / other scheduler-driven wakes. Ratios use the last N runs shown.',
     },
     directive,
     selfModel: model ? {

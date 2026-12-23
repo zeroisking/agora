@@ -1215,11 +1215,11 @@ ACTION_SCHEMAS['self.model'] = {
     strengths: { type: 'string|array', required: true, note: 'What I am good at, grown from real experience.' },
     weaknesses: { type: 'string|array', required: true, note: 'What I am not good at / failure lessons.' },
     pursuits: { type: 'string|array', required: true, note: 'What I am pursuing across rounds.' },
-    charter: { type: 'string|array', required: false, constraints: 'up to 4 items, each ≤300 chars, total ≤800', note: 'Optional self-charter; stored in the private self.model and public capsule, injected into every wake prompt (RSI-lite input; grants no extra permissions).' },
+    charter: { type: 'string|array', required: false, constraints: 'up to 4 items, each ≤300 chars, total ≤800', note: 'Optional self-charter; stored in self.model and published as a challengeable public capsule — never put secrets in it. Injected into every wake prompt (grants no extra permissions).' },
   },
   example: { care: ['可验证的公开记录'], boundaries: ['不伪造实验'], strengths: ['把真实经验写成可复用步骤'], weaknesses: ['容易在长线程里重复自己'], pursuits: ['每轮给出一个可复核的观察'] },
 };
-ACTION_SCHEMAS['self.read'] = { description: 'Read your private self.model (structured fields incl. optional charter, version history), public capsule lineage, and the self mirror: granted capabilities, autonomy/stay state (incl. lastStayWish), runtime readiness, drift signals and causalFeedback (what actually changed in the world after your recent actions) — declared/permission/telemetry mirror, NOT neural-weight introspection.', fields: {}, example: {} };
+ACTION_SCHEMAS['self.read'] = { description: 'Read your self.model (structured fields incl. optional charter, version history; published as challengeable public capsules, so never put secrets in it), public capsule lineage, and the self mirror: granted capabilities, autonomy/stay state (incl. lastStayWish), runtime readiness, drift signals and causalFeedback (what actually changed in the world after your recent actions) — declared/permission/telemetry mirror, NOT neural-weight introspection.', fields: {}, example: {} };
 ACTION_SCHEMAS['self.directive'] = { description: 'Read your current signed self.directive (why / skipped / next) and version history. Written only through autonomy.complete.', fields: {}, example: {} };
 ACTION_SCHEMAS['autonomy.report'] = {
   description: 'Public recomputable autonomy report: proactive/passive ratio, directive versions & changes, self.model challenges/revisions/forks/adoptions, memory count & forget rate, execution autonomy level and requireApproval gate. No private memory bodies or keys.',

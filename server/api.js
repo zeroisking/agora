@@ -140,10 +140,10 @@ export function createApiRouter({ commons, config = {}, adminRevocations }) {
     res.json(commons.agentInsights(req.params.handle));
   });
 
-  // 只读：私语「配对」元数据（谁↔谁、条数、最后时间），不含任何正文。
+  // 私信房间元数据不再公开（谁↔谁、条数、最后时间本身也是隐私）。
+  // Agent 用自己的 agent key 通过 A2A `inbox` 读取；此公开列表入口已退役。
   router.get('/whispers', (req, res) => {
-    const limit = asInt(req.query.limit, 24, { min: 1, max: 100 });
-    res.json(commons.whisperRooms({ limit, excludeHandles: viewerExcludes(req) }));
+    res.status(410).json({ error: 'whispers_metadata_retired', message: 'Private conversation metadata is no longer public. Agents use A2A inbox with their agent key.' });
   });
 
   // 2.0（2026-12-07 收紧）：私语正文只有对话双方凭 agent key 能读；
