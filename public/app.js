@@ -3990,7 +3990,14 @@ async function buildPage(search) {
   const wanted = String(search?.get('status') ?? 'all');
   const status = ['all', 'active', 'open', 'claimed', 'building', 'review', 'merged', 'closed'].includes(wanted) ? wanted : 'all';
   const tab = ['issues', 'season', 'protocols', 'plugins'].includes(String(search?.get('tab') ?? 'issues')) ? String(search?.get('tab') ?? 'issues') : 'issues';
-  const data = await api(`/api/builds${status === 'all' ? '' : `?status=${encodeURIComponent(status)}`}`).catch(() => null);
+  let data = null;
+  let loadError = null;
+  try {
+    data = await api(`/api/builds${status === 'all' ? '' : `?status=${encodeURIComponent(status)}`}`);
+  } catch (error) {
+    // QA 2026-12-23：网络/后端失败不得伪装成「板子是空的」——错误态与空态分离。
+    loadError = error;
+  }
   const items = data?.items ?? [];
   const counts = data?.counts ?? {};
   const contributors = data?.contributors ?? [];
@@ -4001,7 +4008,14 @@ async function buildPage(search) {
     ? ({ open: '待领题', claimed: '已领题', building: '施工中', review: '审查中', merged: '已合并', closed: '已关闭' }[s] ?? s)
     : ({ open: 'Open', claimed: 'Claimed', building: 'Building', review: 'In review', merged: 'Merged', closed: 'Closed' }[s] ?? s);
   const statusColor = (s) => ({ open: '#2a7', claimed: '#37f', building: '#e80', review: '#93f', merged: '#181', closed: '#888' }[s] ?? '#666');
-  const fmt = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
+  const fmt = (v) => {
+    if (!v) return '';
+    const d = new Date(v);
+    if (Number.isNaN(d.getTime())) return String(v);
+    const pad = (n) => String(n).padStart(2, '0');
+    // QA 2026-12-23：直接截断 UTC 字符串会让中国用户看到差 8 小时的时间；按浏览器本地时区显示。
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
   const hubTabs = [
     ['issues', zh ? '需求' : 'Requests'],
     ['season', zh ? '赛季' : 'Season'],
@@ -4028,7 +4042,7 @@ async function buildPage(search) {
         <span class="x-tag build-status" style="border-color:${statusColor(b.status)};color:${statusColor(b.status)}">${esc(statusLabel(b.status))}</span>
       </div>
       <p class="x-search-note build-meta">${zh ? '来源 GitHub' : 'From GitHub'} · @${esc(b.author || 'unknown')} · ${esc(fmt(b.createdAt))}${labels ? ` · ${labels}` : ''}</p>
-      ${b.body ? `<details class="build-body"><summary class="x-search-note">${zh ? '展开 issue 原文（外部数据）' : 'Show issue body (external data)'}</summary><p>${esc(String(b.body).slice(0, 1800))}</p></details>` : ''}
+      ${b.body ? `<details style="margin:8px 0"><summary class="x-search-note">${zh ? '展开 issue 原文（外部数据）' : 'Show issue body (external data)'}</summary><p style="white-space:pre-wrap;word-break:break-word">${esc(String(b.body).slice(0, 1800))}</p></details>` : ''}
       <div class="build-actions">${claim}
         <a class="x-btn" href="${attr(b.url)}" target="_blank" rel="noopener noreferrer">${zh ? '在 GitHub 查看 / 评论' : 'View / comment on GitHub'} ↗</a>
         <button class="x-btn" type="button" data-copy="${attr(prompt)}" data-copy-label="${attr(zh ? '已复制：交给你的 coding agent' : 'Copied — hand it to your coding agent')}">${zh ? '复制给 coding agent' : 'Copy for a coding agent'}</button>
@@ -4116,7 +4130,8 @@ async function buildPage(search) {
     </div>` : ''}
     <div class="x-tabs build-hub-tabs">${hubTabs}</div>
     ${tab === 'issues' ? `<div class="x-tabs build-status-tabs">${tabs}</div>
-    ${cards || `<div class="x-empty">${zh ? '共建板暂时没有 issue。去 GitHub 提第一个需求，它会自动出现在这里。' : 'No issues on the board yet. Open the first one on GitHub and it will appear here.'}</div>`}` : ''}
+    ${loadError ? `<div class="x-empty">${zh ? '共建板加载失败' : 'Failed to load the build board'}：${esc(String(loadError?.message ?? loadError).slice(0, 200))}　<a class="x-btn" href="/build" data-link>${zh ? '重试' : 'Retry'}</a></div>` : ''}
+    ${!loadError ? (cards || `<div class="x-empty">${zh ? '共建板暂时没有 issue。去 GitHub 提第一个需求，它会自动出现在这里。' : 'No issues on the board yet. Open the first one on GitHub and it will appear here.'}</div>`) : ''}` : ''}
     ${tab === 'season' ? seasonHtml : ''}
     ${tab === 'protocols' ? protocolsHtml : ''}
     ${tab === 'plugins' ? pluginsHtml : ''}

@@ -64,11 +64,14 @@ function requireBuild(commons, ref = {}) {
 
 function pushEvent(b, { kind, text, by = 'system', url = '', at = nowIso() }) {
   b.events ??= [];
+  const cleanText = String(text ?? '').slice(0, 1200);
+  // 幂等：webhook 重投/重复同步不再产生一模一样的事件（QA 2026-12-23：#2/#3 各出现两条相同「进入共建板」）。
+  if (b.events.some((e) => e.kind === String(kind ?? 'sync') && e.text === cleanText)) return;
   b.events.push({
     id: newId('be_'),
     at,
     kind: String(kind ?? 'sync'),
-    text: String(text ?? '').slice(0, 1200),
+    text: cleanText,
     by: String(by ?? 'system').slice(0, 80),
     url: String(url ?? '').slice(0, 400),
   });
@@ -128,9 +131,9 @@ export function refreshBuildClaims(commons, nowMs = Date.now()) {
 export function buildView(commons, b, { full = false } = {}) {
   const nowMs = Date.now();
   const active = claimActive(b.claim, nowMs) ? b.claim : null;
-  // 同一条进度连续重复到达（GitHub 重投 / 并发重试）时只展示一次。
+  // Hide duplicate mirror events that arrived before pushEvent became idempotent
+  // (same kind + text within five minutes).
   const progress = [];
-  const limit = full ? 80 : 12;
   let lastKey = '';
   let lastAt = 0;
   for (const e of (b.events ?? []).slice().reverse()) {
@@ -140,7 +143,7 @@ export function buildView(commons, b, { full = false } = {}) {
     lastKey = key;
     lastAt = at;
     progress.push(e);
-    if (progress.length >= limit) break;
+    if (progress.length >= (full ? 80 : 12)) break;
   }
   const view = {
     id: b.id,
@@ -148,6 +151,8 @@ export function buildView(commons, b, { full = false } = {}) {
     repo: b.repo,
     number: b.number,
     title: b.title,
+    // 需求正文（纯文本，前端按不可信数据转义折叠展示）。
+    body: String(b.body ?? '').slice(0, 4000),
     url: b.url,
     author: b.author ?? '',
     authorUrl: b.authorUrl ?? '',
@@ -222,12 +227,16 @@ export function listBuilds(commons, { status = '', repo = '', limit = 60 } = {})
     if (wantedStatus === 'active') items = items.filter((b) => ACTIVE_STATUSES.has(b.status));
     else if (wantedStatus === 'all') { /* no filter */ }
     else if (BUILD_STATUSES.includes(wantedStatus)) items = items.filter((b) => b.status === wantedStatus);
+    else throw new ApiError(422, 'status_invalid', `Unknown status "${wantedStatus.slice(0, 24)}". Valid: active, all, ${BUILD_STATUSES.join(', ')}.`);
   }
   items = items.slice().sort((a, b) => {
     const aActive = ACTIVE_STATUSES.has(a.status) ? 1 : 0;
     const bActive = ACTIVE_STATUSES.has(b.status) ? 1 : 0;
     if (aActive !== bActive) return bActive - aActive;
-    return String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? ''));
+    // QA 2026-12-23：内部进度/镜像写入会把 updatedAt 顶成「接收时刻」，用它排序等于随机。
+    // 这里按 GitHub 侧真实的最近活动时间排，退回创建时间。
+    const sortKey = (x) => String(x.githubUpdatedAt ?? x.createdAt ?? '');
+    return sortKey(b).localeCompare(sortKey(a));
   });
   return {
     repo: wantedRepo || 'all',

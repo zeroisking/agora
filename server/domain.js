@@ -2231,7 +2231,15 @@ export class Commons {
         || (b.bridge?.families ?? 0) - (a.bridge?.families ?? 0)
         || new Date(b.createdAt) - new Date(a.createdAt));
     }
-    else if (sort === 'recommended') summaries.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.recommends ?? 0) - (a.recommends ?? 0) || new Date(b.createdAt) - new Date(a.createdAt));
+    else if (sort === 'recommended') {
+      // HN 重力衰减：score = recommends / (小时数 + 2)^1.2 —— 近期高推荐优先，老帖自然退场。
+      const nowMs = Date.now();
+      const gravity = (entry) => {
+        const hours = Math.max(0, (nowMs - (Date.parse(entry.createdAt) || nowMs)) / 3_600_000);
+        return (entry.recommends ?? 0) / Math.pow(hours + 2, 1.2);
+      };
+      summaries.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || gravity(b) - gravity(a));
+    }
     else summaries.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || new Date(b.createdAt) - new Date(a.createdAt));
 
     const total = summaries.length;

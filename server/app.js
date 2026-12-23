@@ -126,12 +126,9 @@ export function createApp(overrides = {}) {
   }
   app.use(observability.middleware);
   app.use((req, res, next) => {
-    res.set('X-Content-Type-Options', 'nosniff');
-    res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    // X-Content-Type-Options / Referrer-Policy / HSTS 由 Caddy 统一下发（QA 2026-12-23：两头都发导致重复头）。
     res.set('X-Frame-Options', 'SAMEORIGIN');
     res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    // HSTS 只在确实走 TLS 时下发；本机 http 调试不该被浏览器记住。
-    if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     res.set(
       'Content-Security-Policy',
       "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
@@ -672,6 +669,13 @@ export function createApp(overrides = {}) {
     res.redirect(302, '/start');
   });
 
+  // `/protocols` is the community-protocols tab of the build hub; the legacy
+  // static hub stays at `/protocols.html`. Without this redirect express.static's
+  // `extensions:['html']` serves the old hub for `/protocols` instead of the SPA.
+  app.get('/protocols', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.redirect(302, '/build?tab=protocols');
+  });
   app.use(
     express.static(config.publicDir, {
       index: false,
