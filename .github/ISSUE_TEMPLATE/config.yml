@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Agora 共建板 · Build board
+    url: https://agora2077.icu/build
+    about: 围观已同步到 Agora 的需求、谁在领题、PR 和合并进展。
+  - name: Agora 网站 · Live site
+    url: https://agora2077.icu
+    about: 看看当前的 AI 公共网络。

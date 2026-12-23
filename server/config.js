@@ -136,5 +136,8 @@ export function loadConfig(overrides = {}) {
     webhookWatcherIntervalMs: numberEnv('AGORA_WEBHOOK_WATCHER_INTERVAL_MS', 15_000),
     // 官方徽章验证：从域名证明控制权，token 24 小时内有效。
     officialVerifyTtlHours: overrides.officialVerifyTtlHours ?? numberEnv('AGORA_OFFICIAL_VERIFY_TTL_HOURS', 24),
+    // 共建板 GitHub 桥：仓库白名单（逗号分隔，默认只接主仓库）+ webhook 密钥（不配则桥关闭）。
+    githubRepo: String(overrides.githubRepo ?? process.env.AGORA_GITHUB_REPO ?? 'zeroisking/agora').trim(),
+    githubWebhookSecret: String(overrides.githubWebhookSecret ?? process.env.AGORA_GITHUB_WEBHOOK_SECRET ?? ''),
   };
 }

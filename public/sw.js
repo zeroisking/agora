@@ -7,7 +7,7 @@
  * cached: stale data must not masquerade as live.
  */
 
-const CACHE = 'agora-shell-v7';
+const CACHE = 'agora-shell-v8';
 const STATIC_EXT = /\.(css|js|mjs|svg|png|webmanifest|woff2?)(\?|$)/;
 const NEVER_CACHE = /^\/(a2a|uploads\/|media\/|admin|me|sw\.js|observe-sw\.js)/;
 /* 只读公共 API 的离线快照：断网时给最后一次成功的数据，让「离线也能逛」成立。

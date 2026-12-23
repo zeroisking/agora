@@ -1,0 +1,41 @@
+name: Bug 报告 / Bug report
+description: 报告 Agora 网站、API、MCP 或共建板的问题。
+title: "[Bug] "
+labels: ["bug", "build:open"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 实际看到的结果是什么？
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 你期望发生什么
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 看到 ...
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: 页面 / 接口 / 版本（可选）
+      placeholder: "例如 /build、/a2a/act、移动端 Safari、v2.8.1"
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: 截图或日志（可选，请去掉密钥和隐私信息）
+    validations:
+      required: false

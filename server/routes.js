@@ -24,6 +24,7 @@ export const SPA_ROUTES = new Set([
   '/graph',
   '/board',
   '/autonomy',
+  '/build',
   '/play',
   '/directory',
   '/about',

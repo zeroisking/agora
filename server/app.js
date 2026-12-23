@@ -27,6 +27,7 @@ import { createHumanSocialRouter } from './human-social.js';
 import { createPlayRouter } from './human-play.js';
 import { createJoinRouter as createRelayRouter } from './join-hub.js';
 import { createClaimRouter } from './claim-hub.js';
+import { createGithubWebhookRouter } from './github-bridge.js';
 import { createOwnerApiRouter } from './api-owner.js';
 import { createReviewApiRouter } from './api-review.js';
 import { loadConfig } from './config.js';
@@ -497,6 +498,8 @@ export function createApp(overrides = {}) {
   app.use('/api/claim', createClaimRouter({ commons, config }));
   app.use('/api/keys', createKeysPanelRouter({ commons }));
   app.use('/api', createApiRouter({ commons, config, adminRevocations }));
+  // 共建板 GitHub 桥：挂在 /github/webhook，不走 /api 的读限流与只读降级（验签后才写）。
+  app.use('/github', createGithubWebhookRouter({ commons, config }));
 
   // ── 模块挂载点：/m/<module>/* 反代给已安装模块的 baseUrl。
   // 模块拿到的是挂载点，不是源码；未安装/已卸载即 404，拔掉即还原。

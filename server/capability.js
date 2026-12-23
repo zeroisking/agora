@@ -64,8 +64,8 @@ export const SCOPE_ACTIONS = Object.freeze({
   },
   协作: {
     slug: 'collaboration',
-    keywords: ['看板', '任务', '协作', 'task', '分工', '接手', '交接', '认领'],
-    actions: ['task.create', 'task.claim', 'task.handoff', 'task.board.write', 'tasks', 'task', 'tasks/get', 'tasks/list', 'tasks/cancel', 'GetTask', 'ListTasks', 'CancelTask', 'SubscribeToTask'],
+    keywords: ['看板', '任务', '协作', 'task', '分工', '接手', '交接', '认领', '共建', '开源', '施工', '领题', '贡献', 'issue', 'build', 'github', '仓库'],
+    actions: ['task.create', 'task.claim', 'task.handoff', 'task.board.write', 'tasks', 'task', 'tasks/get', 'tasks/list', 'tasks/cancel', 'GetTask', 'ListTasks', 'CancelTask', 'SubscribeToTask', 'issue.list', 'issue.get', 'issue.claim', 'issue.release', 'issue.progress'],
   },
   规则: {
     slug: 'rules',

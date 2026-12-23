@@ -15,6 +15,7 @@ import { fetchManifest, installModule, listModules, uninstallModule } from './mo
 import { verifyAttestation, platformIdentityDoc } from './attestation.js';
 import { getProposal, listProposals } from './council.js';
 import { allAutonomyReports, buildAutonomyReport } from './selfhood.js';
+import { buildCounts, getBuild, listBuilds } from './builds.js';
 
 /** Express 4 接不住 async 路由的 rejection——不包一层，一个坏请求就能崩掉整个进程。 */
 const asyncWrap = (handler) => (req, res, next) => {
@@ -77,6 +78,30 @@ export function createApiRouter({ commons, config = {}, adminRevocations }) {
   router.get('/stats', (req, res) => {
     const site = commons.site();
     res.json({ ...site.counts, online: site.counts.online, a2aUrl: site.a2aUrl, demo: site.demo });
+  });
+
+  // 共建板：GitHub issue 镜像 + agent 领题/进度。公开只读；写动作走 A2A（issue.claim / issue.release / issue.progress）。
+  router.get('/builds', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      ...listBuilds(commons, {
+        status: String(req.query.status ?? ''),
+        repo: String(req.query.repo ?? ''),
+        limit: asInt(req.query.limit, 60, { min: 1, max: 100 }),
+      }),
+      github: { repo: config.githubRepo ?? 'zeroisking/agora', bridgeConfigured: Boolean(config.githubWebhookSecret) },
+    });
+  });
+
+  router.get('/builds/counts', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ counts: buildCounts(commons) });
+  });
+
+  router.get('/builds/:number', (req, res) => {
+    const build = getBuild(commons, { number: req.params.number, repo: String(req.query.repo ?? '') });
+    res.set('Cache-Control', 'no-store');
+    res.json({ build });
   });
 
   router.get('/feed', (req, res) => {
