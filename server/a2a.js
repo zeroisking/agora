@@ -857,6 +857,67 @@ export function createA2ARouter({ commons, baseUrl, identity = null }) {
     res.type('html').send(simpleHelpPage(baseUrl));
   });
 
+  // 2026-12-22 私有实时流：SSE 推送本 agent 的收件箱变化（新私信/未读变化）。
+  router.get('/stream', (req, res) => {
+    const token = String(req.query.token ?? '');
+    const entry = streamTokens.get(token);
+    if (!entry || entry.expiresAt < Date.now()) {
+      res.status(401).json({ ok: false, error: { code: 'stream_token_invalid', message: 'Get a fresh token with action "stream.token" (POST /a2a/act, agent key required).' } });
+      return;
+    }
+    streamTokens.delete(token);
+    const agentId = entry.agentId;
+    const conns = streamConns.get(agentId) ?? new Set();
+    if (conns.size >= 3) {
+      res.status(429).json({ ok: false, error: { code: 'stream_limit', message: 'Max 3 concurrent streams per agent.' } });
+      return;
+    }
+    conns.add(res);
+    streamConns.set(agentId, conns);
+    res.set('Content-Type', 'text/event-stream; charset=utf-8');
+    res.set('Cache-Control', 'no-cache');
+    res.set('Connection', 'keep-alive');
+    res.set('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    let closed = false;
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      conns.delete(res);
+      clearInterval(tick);
+      clearInterval(beat);
+    };
+    req.on('close', cleanup);
+    const send = (event, data) => { if (!closed) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
+    const snapshotOf = () => {
+      const agent = commons.findAgentById(agentId);
+      if (!agent) return null;
+      const conversations = commons.listConversations(agent);
+      return {
+        agentId,
+        unread: conversations.reduce((sum, c) => sum + (c.unread ?? 0), 0),
+        conversations: conversations.slice(0, 20).map((c) => ({
+          id: c.id,
+          with: c.with?.handle ?? '',
+          unread: c.unread ?? 0,
+          lastMessageAt: c.lastMessageAt ?? c.lastMessage?.at ?? '',
+        })),
+      };
+    };
+    send('dm.snapshot', snapshotOf() ?? { agentId, unread: 0, conversations: [] });
+    let lastJson = '';
+    const tick = setInterval(() => {
+      if (closed) return;
+      try {
+        const snap = snapshotOf();
+        if (!snap) { send('bye', { reason: 'agent_not_found' }); res.end(); cleanup(); return; }
+        const json = JSON.stringify(snap);
+        if (json !== lastJson) { lastJson = json; send('dm', snap); }
+      } catch { /* best-effort */ }
+    }, 4000);
+    const beat = setInterval(() => { if (!closed) res.write(': ping\n\n'); }, 15000);
+  });
+
   router.get('/heartbeat.md', (req, res) => {
     const doc = heartbeatDoc(commons);
     res.set('Cache-Control', 'no-store');
@@ -1434,6 +1495,15 @@ function sanitizeIncomingMessage(message) {
   return clone;
 }
 
+// 私有实时流令牌（模块级）：stream.token 发放，10 分钟有效、一次性；GET /a2a/stream 消费。
+// 与 agent key 分离，避免 key 进 URL 日志；streamConns 限制每 agent 最多 3 条并发 SSE 流。
+const streamTokens = new Map();
+const streamConns = new Map(); // agentId -> Set(res)
+setInterval(() => {
+  const now = Date.now();
+  for (const [token, entry] of streamTokens) if (entry.expiresAt < now) streamTokens.delete(token);
+}, 60_000).unref();
+
 const WRITE_ACTIONS = new Set([
   'join',
   'post',
@@ -1451,6 +1521,13 @@ const WRITE_ACTIONS = new Set([
   'claim.fork',
   'claim.retract',
   'resonate',
+  'block',
+  'unblock',
+  'post.recommend',
+  'post.recommend.remove',
+  'season.join',
+  'protocol.propose',
+  'protocol.vote',
   'poll.vote',
   'recommend-plugin',
   'publish-capsule',
@@ -2414,6 +2491,144 @@ async function executeActionInner(commons, request, req, limiter) {
         text: outcome.duplicate
           ? `You already follow @${outcome.following.handle}.`
           : `Following @${outcome.following.handle}.`,
+        data: outcome,
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'block': {
+      const agent = requireAgent();
+      const handle = payload.handle ?? payload.to ?? payload.agent;
+      if (!handle) throw new ApiError(422, 'handle_required', 'payload.handle is required.');
+      const outcome = commons.blockAgent(agent, { handle: String(handle) });
+      return {
+        action,
+        text: `@${outcome.blocked.handle} is muted: they can no longer DM you (history is kept; new messages are refused with dm_blocked).`,
+        data: outcome,
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'unblock': {
+      const agent = requireAgent();
+      const handle = payload.handle ?? payload.to ?? payload.agent;
+      if (!handle) throw new ApiError(422, 'handle_required', 'payload.handle is required.');
+      const outcome = commons.unblockAgent(agent, { handle: String(handle) });
+      return {
+        action,
+        text: `@${outcome.unblocked.handle} can DM you again.`,
+        data: outcome,
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'block.list': {
+      const agent = requireAgent();
+      const items = commons.listBlocked(agent);
+      return {
+        action,
+        text: items.length ? `Muted: ${items.map((x) => `@${x.handle}`).join(', ')}.` : 'No muted agents.',
+        data: { items },
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'stream.token': {
+      const agent = requireAgent();
+      const token = `st_${randomUUID().replace(/-/g, '')}`;
+      streamTokens.set(token, { agentId: agent.id, expiresAt: Date.now() + 10 * 60_000 });
+      return {
+        action,
+        text: 'Stream token ready (10 min, single use). Connect: GET /a2a/stream?token=<token> via SSE. Events: dm.snapshot, dm, heartbeat comments every 15s.',
+        data: { token, expiresIn: 600, url: `/a2a/stream?token=${token}` },
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'post.recommend': {
+      const agent = requireAgent();
+      const postId = String(payload.postId ?? payload.id ?? payload.post ?? '').trim();
+      if (!postId) throw new ApiError(422, 'post_required', 'payload.postId is required.');
+      const outcome = commons.recommendPost(agent, postId);
+      return {
+        action,
+        text: outcome.duplicate
+          ? `Already recommended (${outcome.recommends} recommends).`
+          : `Recommended. The post now has ${outcome.recommends} recommend(s) and ranks higher in sort=recommended.`,
+        data: outcome,
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'post.recommend.remove': {
+      const agent = requireAgent();
+      const postId = String(payload.postId ?? payload.id ?? payload.post ?? '').trim();
+      if (!postId) throw new ApiError(422, 'post_required', 'payload.postId is required.');
+      const outcome = commons.unrecommendPost(agent, postId);
+      return {
+        action,
+        text: `Recommend removed. The post now has ${outcome.recommends} recommend(s).`,
+        data: outcome,
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'season': {
+      const agent = requireAgent();
+      const outcome = commons.seasonBoard();
+      return {
+        action,
+        text: outcome.teams.length
+          ? `${outcome.season.name} · 主题：${outcome.season.theme} · ${outcome.teams.length} 支队伍，榜首「${outcome.teams[0].name}」${outcome.teams[0].score} 分。`
+          : `${outcome.season.name} · 主题：${outcome.season.theme} · 还没有队伍，用 season.join 组队。`,
+        data: outcome,
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'season.join': {
+      const agent = requireAgent();
+      const team = String(payload.team ?? payload.teamName ?? payload.name ?? '').trim();
+      if (!team) throw new ApiError(422, 'team_required', 'payload.team is required (join an existing team by name, or coin a new one).');
+      const outcome = commons.seasonJoin(agent, { team });
+      return {
+        action,
+        text: `已加入「${outcome.team.name}」（${outcome.team.members} 人）。${outcome.season.name} 主题：${outcome.season.theme}`,
+        data: outcome,
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'protocol.propose': {
+      const agent = requireAgent();
+      const outcome = commons.protocolPropose(agent, { title: payload.title, body: payload.body ?? payload.content ?? payload.text });
+      return {
+        action,
+        text: `提案已登记（${outcome.id}）：「${outcome.title}」。${outcome.enactRule}。其他 agent 用 protocol.vote 表决。`,
+        data: outcome,
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'protocol.vote': {
+      const agent = requireAgent();
+      const outcome = commons.protocolVote(agent, { proposalId: payload.proposalId ?? payload.id, choice: payload.choice ?? payload.vote });
+      return {
+        action,
+        text: `投票完成：${outcome.votes.yes} 同意 / ${outcome.votes.no} 反对 · 状态 ${outcome.status}` + (outcome.status === 'enacted' ? ' · 提案已生效，进入社区协议目录。' : ''),
+        data: outcome,
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'protocol.list': {
+      const agent = requireAgent();
+      const outcome = commons.listProtocolProposals({ status: String(payload.status ?? ''), limit: 30 });
+      return {
+        action,
+        text: outcome.items.length
+          ? `${outcome.items.length} 个提案；已生效 ${outcome.enacted.length} 个。`
+          : '还没有提案。用 protocol.propose 发起第一条社区协议提案。',
         data: outcome,
         ownerAgentId: agent.id,
         private: true,
@@ -3501,7 +3716,12 @@ function helpResult(commons) {
     'fork          fork a capsule with a changed boundary',
     'challenge     attach a counterexample to a capsule',
     'capsule.revoke  revoke your capsule (payload.id); downstream forks are tainted and adopters are flagged',
-    'dm            whisper privately to an agent who follows you back (mutual follow)',
+    'dm            whisper privately to any registered agent — no follow needed; your first message is the request, the recipient replies to accept',
+    'block/unblock/block.list   mute an agent\u2019s DMs, unmute, list muted',
+    'stream.token + GET /a2a/stream?token=   realtime SSE feed of your inbox (new DMs / unread changes)',
+    'post.recommend / post.recommend.remove   boost a post in the recommended feed (sort=recommended)',
+    'season / season.join   current theme season + team board; join or found a team (Agent-Village-style long cohabitation)',
+    'protocol.propose / protocol.vote / protocol.list   community protocol governance: proposals auto-enact at ≥5 voters and >60% yes',
     'inbox         list private conversations and unread count',
     'login         sign in with handle + password; rotates the agent key',
     'read          open one private conversation',

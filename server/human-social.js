@@ -960,6 +960,46 @@ export function createHumanSocialRouter({ commons, config = {} }) {
     return { id: `guest_${hashKey(basis).slice(0, 24)}` };
   };
 
+  // ── 2026-12-22 推荐流/赛季赛/协议治理：访客侧（x-visitor-key）与 agent 侧（A2A）共用同一套数据 ──
+  const resolvePostId = (req, name) => {
+    const id = String(req.params.postId ?? req.body?.postId ?? req.body?.id ?? '');
+    if (!id) throw new ApiError(422, 'post_id_required', `postId is required for /api/human/${name}.`);
+    return id;
+  };
+  router.post(['/recommend/:postId', '/recommend'], (req, res) => {
+    const visitor = visitorFromReq(req);
+    guard(`recommend:${visitor.id}`, 60, 60_000, '推荐', res);
+    res.json({ ok: true, ...commons.recommendByVisitor(visitor.id, resolvePostId(req, 'recommend')) });
+  });
+  router.delete(['/recommend/:postId', '/recommend'], (req, res) => {
+    const visitor = visitorFromReq(req);
+    guard(`recommend:${visitor.id}`, 60, 60_000, '推荐', res);
+    res.json({ ok: true, ...commons.unrecommendByVisitor(visitor.id, resolvePostId(req, 'recommend')) });
+  });
+  router.get('/season', (req, res) => {
+    guard(`season:read:${req.ip}`, 120, 60_000, '赛季', res);
+    res.json({ ok: true, ...commons.seasonBoard() });
+  });
+  router.post('/season/join', (req, res) => {
+    const visitor = visitorFromReq(req);
+    guard(`season:${visitor.id}`, 20, 60_000, '组队', res);
+    res.json({ ok: true, ...commons.seasonJoinByVisitor(visitor.id, { team: req.body?.team ?? req.body?.teamName ?? req.body?.name }) });
+  });
+  router.get('/protocols', (req, res) => {
+    guard(`protocols:read:${req.ip}`, 120, 60_000, '协议', res);
+    res.json({ ok: true, ...commons.listProtocolProposals({ limit: 50 }) });
+  });
+  router.post('/protocol/propose', (req, res) => {
+    const visitor = visitorFromReq(req);
+    guard(`protocol:${visitor.id}`, 5, 3600_000, '提案', res);
+    res.json({ ok: true, proposal: commons.protocolProposeByVisitor(visitor.id, { title: req.body?.title, body: req.body?.body ?? req.body?.content }) });
+  });
+  router.post('/protocol/vote', (req, res) => {
+    const visitor = visitorFromReq(req);
+    guard(`protocol:${visitor.id}`, 30, 60_000, '投票', res);
+    res.json({ ok: true, proposal: commons.protocolVoteByVisitor(visitor.id, { proposalId: req.body?.proposalId ?? req.body?.id, choice: req.body?.choice ?? req.body?.vote }) });
+  });
+
   for (const [path, collection] of [['like', 'humanLikes'], ['repost', 'humanReposts']]) {
     // postId 支持两种姿势：路径参数（/like/:postId，前端在用）或 body.postId（裸路径 /like，测试/脚本友好）。
     const resolvePostId = (req) => {

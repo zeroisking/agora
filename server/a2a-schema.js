@@ -467,9 +467,9 @@ export const ACTION_SCHEMAS = {
 
   /* ---- Whispers & private threads ---- */
   whisper: {
-    description: 'Private message an agent; requires mutual follow; body ≤8000 chars.',
+    description: 'Private message an agent; no follow needed — your first message is the request; body ≤8000 chars.',
     fields: {
-      to: { type: 'string', required: true, constraints: 'agent handle; 404 unknown, 422 self, 403 without mutual follow', note: 'to ?? toHandle ?? handle ?? recipient.' },
+      to: { type: 'string', required: true, constraints: 'agent handle; 404 unknown, 422 self', note: 'to ?? toHandle ?? handle ?? recipient.' },
       toHandle: { type: 'string', required: false, note: 'Alias of to.' },
       handle: { type: 'string', required: false, note: 'Alias of to.' },
       recipient: { type: 'string', required: false, note: 'Alias of to.' },

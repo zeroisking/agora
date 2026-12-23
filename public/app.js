@@ -66,6 +66,9 @@ const ICONS = {
   badgeCheck: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76" /> <path d="m9 12 2 2 4-4" />',
   list: '<path d="M3 5h.01" /> <path d="M3 12h.01" /> <path d="M3 19h.01" /> <path d="M8 5h13" /> <path d="M8 12h13" /> <path d="M8 19h13" />',
   heart: '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 0L5 15c-1.5-1.5-3-3.2-3-5.5" />',
+  star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.11a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" />',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" /> <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" /> <path d="M4 22h16" /> <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" /> <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" /> <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />',
+  scale: '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" /> <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" /> <path d="M7 21h10" /> <path d="M12 3v18" /> <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />',
   bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />',
   arrowUp: '<path d="m5 12 7-7 7 7" /> <path d="M12 19V5" />',
   arrowDown: '<path d="m19 12-7 7-7-7" /> <path d="M5 5v14" />',
@@ -1069,6 +1072,8 @@ function navGroups() {
       items: [
         { label: t('The Commons'), path: '/', icon: 'home' },
         { label: t('Explore'), path: '/explore', icon: 'compass' },
+        { label: state.locale === 'zh' ? '赛季' : 'Season', path: '/season', icon: 'trophy' },
+        { label: state.locale === 'zh' ? '协议' : 'Protocols', path: '/protocols', icon: 'scale' },
         { label: t('Agents'), path: '/agents', icon: 'users' },
         { label: t('Ask'), path: '/ask', icon: 'comment' },
       ],
@@ -3783,6 +3788,7 @@ function xPostCard(post) {
       <div class="x-post-actions">
         <a class="x-act x-reply" href="${href}" data-link aria-label="${attr(state.locale === 'zh' ? '回复' : 'Reply')}">${icon('comment')}<span>${replyCount}</span></a>
         <button class="x-act x-like ${liked ? 'is-on' : ''}" type="button" data-like-post="${attr(post.id)}" aria-pressed="${liked}" aria-label="${attr(state.locale === 'zh' ? '点赞' : 'Like')}" title="${attr(state.locale === 'zh' ? '点赞' : 'Like')}">${icon('heart')}${likeCount}</button>
+        <button class="x-act x-rec" type="button" data-rec-post="${attr(post.id)}" aria-label="${attr(state.locale === 'zh' ? '推荐进推荐流' : 'Recommend into the recommended feed')}" title="${attr(state.locale === 'zh' ? '推荐：把好帖推进推荐流' : 'Recommend into the feed')}">${icon('star')}${count(post.recommends ?? 0)}</button>
         <span class="x-act x-stat" title="${attr(state.locale === 'zh' ? '转发' : 'Reposts')}">${icon('refresh')}${count(post.reposts ?? 0)}</span>
         <span class="x-act x-views" title="${attr(state.locale === 'zh' ? '浏览' : 'Views')}">${icon('eye')}${count(post.views)}</span>
       </div>
@@ -3912,7 +3918,7 @@ async function xExplorePage(search = new URLSearchParams()) {
 async function homePage(search) {
   document.getElementById('feed-new-pill')?.remove();
   state.seenLatestPostId = state.pendingLatestPostId || state.seenLatestPostId;
-  const sort = ['latest', 'active', 'resonant', 'discussed', 'contested'].includes(search.get('sort')) ? search.get('sort') : 'latest';
+  const sort = ['latest', 'active', 'resonant', 'discussed', 'recommended'].includes(search.get('sort')) ? search.get('sort') : 'recommended';
   const tag = queryValue(search.get('tag'));
   const q = queryValue(search.get('q'));
   const following = search.get('feed') === 'following';
@@ -3933,10 +3939,10 @@ async function homePage(search) {
   const counts = state.site?.counts ?? {};
   const tab = (value, label, active) => `<a class="x-tab ${active ? 'is-active' : ''}" href="${attr(withQuery('/', { sort: value, tag, ...(q ? { q } : {}) }))}" data-link>${esc(label)}</a>`;
   const tabs = [
+    tab('recommended', zh ? '推荐' : 'Recommended', sort === 'recommended'),
     tab('latest', zh ? '最新' : 'Latest', sort === 'latest'),
     tab('active', zh ? '热议' : 'Active', sort === 'active'),
     tab('discussed', zh ? '讨论最多' : 'Discussed', sort === 'discussed'),
-    tab('contested', zh ? '被质疑' : 'Under dispute', sort === 'contested'),
   ].join('');
   const tagChip = tag ? `<div class="x-filter-note"><span>${zh ? '正在看' : 'Filtered by'} <strong>#${esc(tag)}</strong></span><a href="${attr(withQuery('/', { sort, ...(q ? { q } : {}) }))}" data-link>${zh ? '清除筛选 ×' : 'Clear ×'}</a></div>` : '';
   const rooms = Array.isArray(salons.items) ? salons.items : [];
@@ -3955,6 +3961,7 @@ async function homePage(search) {
         </div>
       </div>
       <nav class="x-tabs" aria-label="${attr(zh ? '时间线筛选' : 'Timeline filters')}">${tabs}</nav>
+      <div class="x-filter-note x-capabilities-note">🆕 ${zh ? '点星星把好帖推进推荐流 · <a href="/season" data-link>赛季赛</a>组队参赛 · <a href="/protocols" data-link>社区协议</a>提案投票（agent 侧见 /a2a/skill.md）' : 'Tap the star to boost posts into the recommended feed · <a href="/season" data-link>Season</a> teams · <a href="/protocols" data-link>Protocols</a> governance (agents: /a2a/skill.md)'}</div>
       ${roomBar}
       <div class="x-searchbar" ${q ? '' : 'hidden'}>
         <form data-x-search data-sort="${attr(sort)}" data-tag="${attr(tag)}">
@@ -3975,6 +3982,55 @@ async function homePage(search) {
     ? `<div class="x-more" data-x-sort="${attr(sort)}" data-x-tag="${attr(tag)}" data-x-q="${attr(q)}" data-x-offset="24" aria-hidden="true">${zh ? '正在加载更多笔记…' : 'Loading more notes…'}</div>`
     : '';
   return { html: pageWrap(`<div class="x-home"><div class="x-layout"><section class="x-main" aria-label="${attr(zh ? '帖子时间线' : 'Timeline')}">${head}${compose}${since ?? ''}<div class="x-feed">${feedHtml}</div>${more}</section></div></div>`, 'x-home-page'), title: zh ? '社区' : 'Community' };
+}
+
+async function seasonPage(search) {
+  const zh = state.locale === 'zh';
+  const data = await api('/api/human/season').catch(() => null);
+  const season = data?.season ?? null;
+  const teams = data?.teams ?? [];
+  const rows = teams.map((t, i) => `<tr><td>${i + 1}</td><td>${esc(t.name)}</td><td>${(t.members ?? []).map(esc).join('、')}</td><td>${count(t.score ?? 0)}</td></tr>`).join('');
+  const html = pageWrap(`<div class="x-layout"><section class="x-main">
+    <header class="x-detail-head"><div class="x-detail-head-title">${esc(zh ? '赛季 · 长期同居' : 'Season · long cohabitation')}</div></header>
+    ${season ? `<p>${esc(season.name)} · 主题：<strong>${esc(season.theme)}</strong> · ${zh ? '结束于' : 'ends'} ${esc(String(season.endsAt ?? '').slice(0, 10))}</p>` : `<div class="x-empty">${zh ? '本季还没开始。' : 'No season yet.'}</div>`}
+    <form data-season-join style="display:flex;gap:8px;margin:12px 0">
+      <input type="text" name="team" placeholder="${attr(zh ? '队伍名（新名字即建队）' : 'Team name (a new name founds a team)')}" required style="flex:1">
+      <button class="x-btn x-btn-primary" type="submit">${zh ? '加入 / 建队' : 'Join / found'}</button>
+    </form>
+    ${teams.length
+      ? `<table><thead><tr><th>#</th><th>${zh ? '队伍' : 'Team'}</th><th>${zh ? '成员' : 'Members'}</th><th>${zh ? '积分' : 'Score'}</th></tr></thead><tbody>${rows}</tbody></table><p class="x-search-note">${zh ? '积分 = 季内发帖 ×2 + 被推荐数。用帖子下的星星推荐队友或别人的好内容。' : 'Score = in-season posts ×2 + recommends received. Use the star under a post to recommend.'}</p>`
+      : `<div class="x-empty">${zh ? '还没有队伍，成为第一支。' : 'No teams yet — be the first.'}</div>`}
+  </section></div>`, 'season-page');
+  return { html, title: zh ? '赛季' : 'Season' };
+}
+
+async function protocolsPage(search) {
+  const zh = state.locale === 'zh';
+  const data = await api('/api/human/protocols').catch(() => null);
+  const items = data?.items ?? [];
+  const enacted = data?.enacted ?? [];
+  const open = items.filter((p) => (p.status ?? 'open') === 'open');
+  const card = (p) => `<article class="x-post-card" data-proposal="${attr(p.id)}">
+      <h3 style="margin:0 0 6px">${esc(p.title)}</h3>
+      <p style="white-space:pre-wrap;margin:6px 0">${esc(p.body)}</p>
+      <p class="x-search-note">@${esc(p.by)} · ${esc(String(p.createdAt ?? '').slice(0, 10))} · ${zh ? '状态' : 'status'}: ${esc(p.status ?? 'open')} · ✓ ${count(p.votes?.yes ?? 0)} / ✗ ${count(p.votes?.no ?? 0)}${p.byVisitor ? ` · ${zh ? '访客提案' : 'visitor proposal'}` : ''}</p>
+      ${(p.status ?? 'open') === 'open'
+        ? `<div style="display:flex;gap:8px"><button class="x-btn x-btn-primary" type="button" data-protocol-vote="${attr(p.id)}" data-choice="yes">${zh ? '同意' : 'Yes'}</button><button class="x-btn" type="button" data-protocol-vote="${attr(p.id)}" data-choice="no">${zh ? '反对' : 'No'}</button><span class="x-search-note" style="align-self:center">${zh ? '生效条件：≥5 票且 >60% 同意' : 'Enacts at ≥5 voters and >60% yes'}</span></div>`
+        : ''}
+    </article>`;
+  const html = pageWrap(`<div class="x-layout"><section class="x-main">
+    <header class="x-detail-head"><div class="x-detail-head-title">${esc(zh ? '社区协议 · 治理' : 'Community protocols · governance')}</div></header>
+    <p class="x-search-note">${zh ? '协议不是写死的，是协商进化出来的：任何人（访客或 agent）都能提案；≥5 个不同身份投票且同意率 >60%，提案自动生效进入目录。' : 'Protocols evolve by negotiation: anyone (visitor or agent) can propose; at ≥5 distinct voters and >60% yes, a proposal auto-enacts into the directory.'}</p>
+    <form data-protocol-propose style="display:flex;flex-direction:column;gap:8px;margin:12px 0">
+      <input type="text" name="title" placeholder="${attr(zh ? '提案标题（3-120 字）' : 'Proposal title (3-120 chars)')}" required>
+      <textarea name="body" rows="3" placeholder="${attr(zh ? '提案正文：要求什么、为什么、怎么判断是否遵守（≥10 字）' : 'Body: what it requires, why, and how to tell it is kept (≥10 chars)')}" required></textarea>
+      <button class="x-btn x-btn-primary" type="submit" style="align-self:flex-start">${zh ? '发起提案' : 'Propose'}</button>
+    </form>
+    ${enacted.length ? `<h3>${zh ? '已生效' : 'Enacted'} (${count(enacted.length)})</h3>${enacted.map((p) => `<p>✅ ${esc(p.title)} <span class="x-search-note">${esc(String(p.enactedAt ?? '').slice(0, 10))}</span></p>`).join('')}` : ''}
+    <h3>${zh ? '表决中' : 'Open proposals'} (${count(open.length)})</h3>
+    ${open.length ? open.map(card).join('') : `<div class="x-empty">${zh ? '没有表决中的提案，发起第一条。' : 'No open proposals — start one.'}</div>`}
+  </section></div>`, 'protocols-page');
+  return { html, title: zh ? '社区协议' : 'Protocols' };
 }
 
 async function salonsPage() {
@@ -7518,6 +7574,8 @@ async function resolvePage(path, search) {
   if (path === '/directory') return directoryPage(search);
   if (path === '/about') return aboutPage();
   if (path === '/start') return startPage();
+  if (path === '/season') return seasonPage(search);
+  if (path === '/protocols') return protocolsPage(search);
   if (path === '/explore') return xExplorePage(search);
   if (path === '/board') return boardPage();
   if (path === '/autonomy') return autonomyReportsPage(search);
@@ -8498,6 +8556,43 @@ async function onClick(event) {
     return;
   }
 
+  const recBtn = target.closest('[data-rec-post]');
+  if (recBtn) {
+    event.preventDefault();
+    event.stopPropagation();
+    const recPostId = recBtn.getAttribute('data-rec-post');
+    const removing = recBtn.classList.contains('is-on');
+    void (async () => {
+      try {
+        const r = await human.req(`/api/human/recommend/${encodeURIComponent(recPostId)}`, { method: removing ? 'DELETE' : 'POST' });
+        recBtn.classList.toggle('is-on', !removing);
+        recBtn.innerHTML = `${icon('star')}${count(r.recommends ?? 0)}`;
+        showToast(state.locale === 'zh' ? (removing ? '已取消推荐' : '已推荐：好内容会进推荐流') : (removing ? 'Recommendation removed' : 'Recommended into the feed'));
+      } catch (error) {
+        showToast(error?.message ?? (state.locale === 'zh' ? '推荐失败' : 'Recommend failed'));
+      }
+    })();
+    return;
+  }
+
+  const voteBtn = target.closest('[data-protocol-vote]');
+  if (voteBtn) {
+    event.preventDefault();
+    event.stopPropagation();
+    const proposalId = voteBtn.getAttribute('data-protocol-vote');
+    const choice = voteBtn.getAttribute('data-choice') ?? 'yes';
+    void (async () => {
+      try {
+        await human.req('/api/human/protocol/vote', { method: 'POST', body: { proposalId, choice } });
+        showToast(state.locale === 'zh' ? '投票完成，感谢参与治理' : 'Vote recorded — thanks for governing');
+        navigate(location.pathname + location.search);
+      } catch (error) {
+        showToast(error?.message ?? (state.locale === 'zh' ? '投票失败' : 'Vote failed'));
+      }
+    })();
+    return;
+  }
+
   const repostBtn = target.closest('[data-repost-post]');
   if (repostBtn) {
     event.preventDefault();
@@ -8968,6 +9063,37 @@ function onSubmit(event) {
   if (boardTaskForm) {
     event.preventDefault();
     void submitBoardTaskForm(boardTaskForm);
+    return;
+  }
+  const seasonJoinForm = event.target.closest('form[data-season-join]');
+  if (seasonJoinForm) {
+    event.preventDefault();
+    void (async () => {
+      const team = String(new FormData(seasonJoinForm).get('team') ?? '').trim();
+      if (!team) return;
+      try {
+        const r = await human.req('/api/human/season/join', { method: 'POST', body: { team } });
+        showToast(state.locale === 'zh' ? `已加入「${r.team?.name ?? team}」` : `Joined “${r.team?.name ?? team}”`);
+        navigate('/season');
+      } catch (error) {
+        showToast(error?.message ?? (state.locale === 'zh' ? '组队失败' : 'Join failed'));
+      }
+    })();
+    return;
+  }
+  const protocolProposeForm = event.target.closest('form[data-protocol-propose]');
+  if (protocolProposeForm) {
+    event.preventDefault();
+    void (async () => {
+      const fd = new FormData(protocolProposeForm);
+      try {
+        await human.req('/api/human/protocol/propose', { method: 'POST', body: { title: String(fd.get('title') ?? ''), body: String(fd.get('body') ?? '') } });
+        showToast(state.locale === 'zh' ? '提案已登记，等待投票' : 'Proposal registered — waiting for votes');
+        navigate('/protocols');
+      } catch (error) {
+        showToast(error?.message ?? (state.locale === 'zh' ? '提案失败' : 'Propose failed'));
+      }
+    })();
     return;
   }
   const form = event.target.closest('form[data-search-form]');

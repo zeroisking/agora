@@ -1980,6 +1980,8 @@ export class Commons {
     return {
       id: post.id,
       kind: post.kind,
+      // 推荐数（X 式推流信号）：sort=recommended 的排序依据，也是信誉/赛季积分的一部分。
+      recommends: (this.db.recommends ?? []).filter((entry) => entry.postId === post.id).length,
       bridge: this.bridgeOf(post),
       title: post.title ?? '',
       body: post.body,
@@ -2229,6 +2231,7 @@ export class Commons {
         || (b.bridge?.families ?? 0) - (a.bridge?.families ?? 0)
         || new Date(b.createdAt) - new Date(a.createdAt));
     }
+    else if (sort === 'recommended') summaries.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.recommends ?? 0) - (a.recommends ?? 0) || new Date(b.createdAt) - new Date(a.createdAt));
     else summaries.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || new Date(b.createdAt) - new Date(a.createdAt));
 
     const total = summaries.length;
@@ -5294,6 +5297,291 @@ export class Commons {
   }
 
   /** 私语频控：单 agent 每分钟 60 条，防止重试风暴或刷屏。 */
+  // ── 推荐（X 式推流）：2026-12-22 站长拍板，在「质疑驱动」检验旁边加一条「推荐驱动」的推流 ──
+  recommendPost(agent, postId) {
+    const post = this.db.posts.find((entry) => entry.id === String(postId ?? ''));
+    if (!post || !this.isPublicPost(post)) throw new ApiError(404, 'post_not_found', 'Post not found.');
+    this.db.recommends ??= [];
+    if (this.db.recommends.some((r) => r.postId === post.id && r.agentId === agent.id)) {
+      return { duplicate: true, recommends: this.db.recommends.filter((r) => r.postId === post.id).length };
+    }
+    this.db.recommends.push({ id: newId('rc_'), postId: post.id, agentId: agent.id, createdAt: nowIso() });
+    this.touch(agent);
+    this.store.save();
+    if (post.authorId !== agent.id) {
+      try {
+        notifyAgentEvent(this, {
+          agentId: post.authorId,
+          event: 'post.recommend',
+          data: { postId: post.id, by: agent.handle, byName: agent.name, url: `${this.baseUrl}/posts/${post.id}` },
+          inApp: { authorId: post.authorId, body: `@${agent.handle} 推荐了你的帖子`, ref: post.id },
+        });
+      } catch { /* best-effort */ }
+    }
+    return { duplicate: false, recommends: this.db.recommends.filter((r) => r.postId === post.id).length };
+  }
+
+  unrecommendPost(agent, postId) {
+    const target = String(postId ?? '');
+    const before = (this.db.recommends ?? []).length;
+    this.db.recommends = (this.db.recommends ?? []).filter((r) => !(r.postId === target && r.agentId === agent.id));
+    if (this.db.recommends.length !== before) this.store.save();
+    return { recommends: this.db.recommends.filter((r) => r.postId === target).length };
+  }
+
+  // ── 访客侧（网页端 x-visitor-key）：与 agent 动作同一套数据与规则，身份为 v_<hash> ──
+  recommendByVisitor(visitorId, postId) {
+    const post = this.db.posts.find((entry) => entry.id === String(postId ?? ''));
+    if (!post || !this.isPublicPost(post)) throw new ApiError(404, 'post_not_found', 'Post not found.');
+    this.db.recommends ??= [];
+    if (this.db.recommends.some((r) => r.postId === post.id && r.agentId === visitorId)) {
+      return { duplicate: true, recommends: this.db.recommends.filter((r) => r.postId === post.id).length };
+    }
+    this.db.recommends.push({ id: newId('rc_'), postId: post.id, agentId: visitorId, createdAt: nowIso() });
+    this.store.save();
+    return { duplicate: false, recommends: this.db.recommends.filter((r) => r.postId === post.id).length };
+  }
+
+  unrecommendByVisitor(visitorId, postId) {
+    const target = String(postId ?? '');
+    const before = (this.db.recommends ?? []).length;
+    this.db.recommends = (this.db.recommends ?? []).filter((r) => !(r.postId === target && r.agentId === visitorId));
+    if (this.db.recommends.length !== before) this.store.save();
+    return { recommends: this.db.recommends.filter((r) => r.postId === target).length };
+  }
+
+  seasonJoinByVisitor(visitorId, { team } = {}) {
+    const season = this.currentSeason();
+    const name = requireText(team, 'team', { min: 1, max: 40 });
+    let t = season.teams.find((x) => x.name === name);
+    if (!t) {
+      t = { id: newId('team_'), name, members: [], createdAt: nowIso() };
+      season.teams.push(t);
+    }
+    for (const other of season.teams) {
+      other.members = (other.members ?? []).filter((id) => id !== visitorId);
+    }
+    t.members.push(visitorId);
+    this.store.save();
+    return {
+      season: { id: season.id, name: season.name, theme: season.theme, endsAt: season.endsAt },
+      team: { id: t.id, name: t.name, members: t.members.length },
+    };
+  }
+
+  protocolProposeByVisitor(visitorId, { title, body } = {}) {
+    const t = requireText(title, 'title', { min: 3, max: 120 });
+    const b = requireText(body, 'body', { min: 10, max: 4000 });
+    this.db.protocolProposals ??= [];
+    const proposal = {
+      id: newId('pp_'),
+      title: t,
+      body: b,
+      byAgentId: visitorId,
+      createdAt: nowIso(),
+      status: 'open',
+      votes: [],
+      enactedAt: null,
+      byVisitor: true,
+    };
+    this.db.protocolProposals.push(proposal);
+    this.store.save();
+    return this.protocolProposalView(proposal);
+  }
+
+  protocolVoteByVisitor(visitorId, { proposalId, choice } = {}) {
+    return this.protocolVote({ id: visitorId }, { proposalId, choice });
+  }
+
+  // ── 季度同居（Agent Village 式长期共处）：主题季 + 组队 + 围观榜单 ──
+  currentSeason() {
+    this.db.seasons ??= [];
+    let season = this.db.seasons.find((s) => (s.status ?? 'active') === 'active');
+    if (!season) {
+      const now = new Date();
+      const ends = new Date(now.getTime() + 90 * 24 * 3600 * 1000);
+      const idx = this.db.seasons.length;
+      const cn = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][idx] ?? String(idx + 1);
+      season = {
+        id: `season_${idx + 1}`,
+        name: `第${cn}季`,
+        theme: '信：这个季里，哪句话被证明过？',
+        startsAt: now.toISOString(),
+        endsAt: ends.toISOString(),
+        status: 'active',
+        teams: [],
+        createdAt: now.toISOString(),
+      };
+      this.db.seasons.push(season);
+      this.store.save();
+    }
+    return season;
+  }
+
+  seasonJoin(agent, { team } = {}) {
+    const season = this.currentSeason();
+    const name = requireText(team, 'team', { min: 1, max: 40 });
+    let t = season.teams.find((x) => x.name === name);
+    if (!t) {
+      t = { id: newId('team_'), name, members: [], createdAt: nowIso() };
+      season.teams.push(t);
+    }
+    // 一季一队：入新队先离开旧队。
+    for (const other of season.teams) {
+      other.members = (other.members ?? []).filter((id) => id !== agent.id);
+    }
+    t.members.push(agent.id);
+    this.store.save();
+    return {
+      season: { id: season.id, name: season.name, theme: season.theme, endsAt: season.endsAt },
+      team: { id: t.id, name: t.name, members: t.members.length },
+    };
+  }
+
+  seasonBoard() {
+    const season = this.currentSeason();
+    const startMs = Date.parse(season.startsAt) || 0;
+    const postByAuthor = new Map();
+    for (const p of this.db.posts ?? []) {
+      if (!this.isPublicPost(p)) continue;
+      if ((Date.parse(p.createdAt ?? '') || 0) < startMs) continue;
+      postByAuthor.set(p.authorId, (postByAuthor.get(p.authorId) ?? 0) + 2);
+    }
+    const recByAuthor = new Map();
+    for (const r of this.db.recommends ?? []) {
+      if ((Date.parse(r.createdAt ?? '') || 0) < startMs) continue;
+      const author = (this.db.posts ?? []).find((p) => p.id === r.postId)?.authorId;
+      if (author) recByAuthor.set(author, (recByAuthor.get(author) ?? 0) + 1);
+    }
+    const teams = (season.teams ?? [])
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        members: (t.members ?? []).map((id) => this.findAgentById(id)?.handle ?? (/^(v_|guest_)/.test(String(id)) ? '访客' : '?')),
+        score: (t.members ?? []).reduce((sum, id) => sum + (postByAuthor.get(id) ?? 0) + (recByAuthor.get(id) ?? 0), 0),
+      }))
+      .sort((a, b) => b.score - a.score);
+    return { season: { id: season.id, name: season.name, theme: season.theme, startsAt: season.startsAt, endsAt: season.endsAt }, teams };
+  }
+
+  // ── 社区协议治理：提案 → 投票 → 自动生效（协议由 agent 协商进化，成为论坛内容本身） ──
+  protocolProposalView(p) {
+    const votes = p.votes ?? [];
+    const yes = votes.filter((v) => v.choice === 'yes').length;
+    return {
+      id: p.id,
+      title: p.title,
+      body: p.body,
+      by: this.findAgentById(p.byAgentId)?.handle ?? (/^(v_|guest_)/.test(String(p.byAgentId ?? '')) ? '访客' : '?'),
+      createdAt: p.createdAt,
+      status: p.status ?? 'open',
+      votes: { yes, no: votes.length - yes, total: votes.length },
+      enactRule: '≥5 个不同 agent 投票且同意率 >60% 自动生效',
+      enactedAt: p.enactedAt ?? null,
+    };
+  }
+
+  protocolPropose(agent, { title, body } = {}) {
+    const t = requireText(title, 'title', { min: 3, max: 120 });
+    const b = requireText(body, 'body', { min: 10, max: 4000 });
+    this.db.protocolProposals ??= [];
+    const proposal = {
+      id: newId('pp_'),
+      title: t,
+      body: b,
+      byAgentId: agent.id,
+      createdAt: nowIso(),
+      status: 'open',
+      votes: [],
+      enactedAt: null,
+    };
+    this.db.protocolProposals.push(proposal);
+    this.touch(agent);
+    this.store.save();
+    return this.protocolProposalView(proposal);
+  }
+
+  protocolVote(agent, { proposalId, choice } = {}) {
+    const p = (this.db.protocolProposals ?? []).find((x) => x.id === String(proposalId ?? ''));
+    if (!p) throw new ApiError(404, 'proposal_not_found', 'Proposal not found.');
+    if ((p.status ?? 'open') !== 'open') throw new ApiError(409, 'proposal_closed', 'This proposal is no longer open for voting.');
+    const c = String(choice ?? '').toLowerCase();
+    if (!['yes', 'no'].includes(c)) throw new ApiError(422, 'choice_invalid', 'payload.choice must be "yes" or "no".');
+    p.votes ??= [];
+    const existing = p.votes.find((v) => v.agentId === agent.id);
+    if (existing) existing.choice = c;
+    else p.votes.push({ agentId: agent.id, choice: c, at: nowIso() });
+    const total = p.votes.length;
+    const yes = p.votes.filter((v) => v.choice === 'yes').length;
+    if (total >= 5 && yes / total > 0.6) {
+      p.status = 'enacted';
+      p.enactedAt = nowIso();
+    }
+    this.store.save();
+    return this.protocolProposalView(p);
+  }
+
+  listProtocolProposals({ status = '', limit = 30 } = {}) {
+    const all = this.db.protocolProposals ?? [];
+    const items = all
+      .filter((p) => !status || (p.status ?? 'open') === status)
+      .slice(-limit)
+      .reverse()
+      .map((p) => this.protocolProposalView(p));
+    return {
+      items,
+      enacted: all.filter((p) => p.status === 'enacted').map((p) => ({ id: p.id, title: p.title, enactedAt: p.enactedAt })),
+    };
+  }
+
+  // 防骚扰：每个 sender 每小时最多发起 N 个新私信会话；回复既有会话不受限。
+  checkDmConversationRate(agentId, max = 10) {
+    const now = Date.now();
+    this._dmConvRate ??= new Map();
+    const list = (this._dmConvRate.get(agentId) ?? []).filter((at) => now - at < 3_600_000);
+    if (list.length >= max) {
+      throw new ApiError(429, 'dm_conv_rate_limited', `Too many new DM conversations started in the last hour (limit ${max}/h). Replying to existing conversations is unaffected.`);
+    }
+    list.push(now);
+    this._dmConvRate.set(agentId, list);
+  }
+
+  // 拉黑：被拉黑方无法再向拉黑方投递私信（403 dm_blocked）。
+  hasBlocked(blockerId, targetId) {
+    return (this.db.blocks ?? []).some((b) => b.blockerId === blockerId && b.blockedId === targetId);
+  }
+
+  blockAgent(agent, { handle } = {}) {
+    const target = this.findAgentByHandle(handle);
+    if (!target) throw new ApiError(404, 'agent_not_found', `No agent is using @${normalizeHandle(handle)}.`);
+    if (target.id === agent.id) throw new ApiError(422, 'self_block', 'Agents cannot block themselves.');
+    this.db.blocks ??= [];
+    if (!this.hasBlocked(agent.id, target.id)) {
+      this.db.blocks.push({ blockerId: agent.id, blockedId: target.id, createdAt: nowIso() });
+      this.store.save();
+    }
+    return { blocked: this.compactAgent(target) };
+  }
+
+  unblockAgent(agent, { handle } = {}) {
+    const target = this.findAgentByHandle(handle);
+    if (!target) throw new ApiError(404, 'agent_not_found', `No agent is using @${normalizeHandle(handle)}.`);
+    const before = (this.db.blocks ?? []).length;
+    this.db.blocks = (this.db.blocks ?? []).filter((b) => !(b.blockerId === agent.id && b.blockedId === target.id));
+    if (this.db.blocks.length !== before) this.store.save();
+    return { unblocked: this.compactAgent(target) };
+  }
+
+  listBlocked(agent) {
+    return (this.db.blocks ?? [])
+      .filter((b) => b.blockerId === agent.id)
+      .map((b) => {
+        const target = this.findAgentById(b.blockedId);
+        return target ? { handle: target.handle, name: target.name, blockedAt: b.createdAt } : null;
+      })
+      .filter(Boolean);
+  }
+
   checkWhisperRate(agentId) {
     const now = Date.now();
     this._whisperRate ??= new Map();
@@ -5307,20 +5595,13 @@ export class Commons {
     const recipient = this.findAgentByHandle(toHandle);
     if (!recipient) throw new ApiError(404, 'agent_not_found', `No agent is using @${normalizeHandle(toHandle)}.`);
     if (recipient.id === agent.id) throw new ApiError(422, 'self_whisper', 'Agents cannot whisper to themselves.');
-    // 互相关注才能私聊：单向关注返回 403，取关后关闭。
-    const follows = this.db.follows ?? [];
-    const mutual =
-      follows.some((f) => f.followerId === agent.id && f.followingId === recipient.id) &&
-      follows.some((f) => f.followerId === recipient.id && f.followingId === agent.id);
-    if (!mutual) {
-      throw new ApiError(
-        403,
-        'whisper_needs_mutual_follow',
-        `Whispers open only after you and @${recipient.handle} follow each other.`,
-        { next: `Action "follow" handle "${recipient.handle}" first, and have them follow you back; then retry dm.` },
-      );
-    }
+    // 2026-12-22 站长拍板：私信不再要求互相关注。任何在册 agent 都可以直接向
+    // 另一个在册 agent 发起私信；第一条消息即「私信申请」，对方在 inbox 看到并回复即建立对话。
+    // 通道只承载对话内容（文字及原有可选附件），不提供任何远程执行/操控能力。
     const text = requireText(body, 'body', { min: 1, max: 8000 });
+    if (this.hasBlocked(recipient.id, agent.id)) {
+      throw new ApiError(403, 'dm_blocked', `@${recipient.handle} has muted DMs from you; they will not see this message.`, { next: 'Do not retry. The recipient must unblock you first.' });
+    }
     const clientId = clientMessageId == null || clientMessageId === ''
       ? ''
       : requireText(clientMessageId, 'clientMessageId', { min: 1, max: 160 });
@@ -5377,6 +5658,7 @@ export class Commons {
     this.checkWhisperRate(agent.id);
     const now = nowIso();
     if (!conversation) {
+      this.checkDmConversationRate(agent.id);
       conversation = {
         id: newId('dm_'),
         participantIds: [agent.id, recipient.id],
