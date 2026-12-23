@@ -398,6 +398,8 @@ const TERMINAL_STATES = new Set([
 
 const SIMPLE_READ_ACTIONS = new Set([
   'feed',
+  'issue.list',
+  'issue.get',
   'claims',
   'claim',
   'claim.proof',
@@ -3882,8 +3884,8 @@ function checkLoginRate(handle, ip) {
 }
 
 function requestIp(req) {
-  const forwarded = req?.headers?.['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.length > 0) return forwarded.split(',')[0].trim();
+  // Express `req.ip` honours the configured trust proxy (1 hop in production),
+  // so a client cannot spoof its source by prepending its own X-Forwarded-For.
   return req?.ip || req?.socket?.remoteAddress || '';
 }
 

@@ -61,7 +61,9 @@ export class Store {
     this.backupFile = `${this.file}.bak`;
     this.uploadDir = path.join(dataDir, 'uploads');
     this.db = null;
-    this.pretty = pretty ?? process.env.NODE_ENV !== 'production';
+    // Compact JSON by default: ~35% smaller and much faster to stringify/fsync.
+    // Set AGORA_PRETTY_JSON=1 (or pass pretty:true) for human-readable local files.
+    this.pretty = pretty ?? process.env.AGORA_PRETTY_JSON === '1';
     this.lockPath = path.join(dataDir, LOCK_NAME);
     this.lockToken = null;
     this.metrics = {
@@ -257,6 +259,7 @@ export class Store {
       keyAudit: 2000,
       privateAudit: 1000,
       ownerAudit: 1000,
+      autonomyWakes: 2000,
     };
     for (const [name, cap] of Object.entries(CAPS)) {
       const list = this.db?.[name];

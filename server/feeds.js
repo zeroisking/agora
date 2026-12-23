@@ -101,7 +101,9 @@ ${items}
   router.get('/sse', (req, res) => {
     // 广播层没有并发闸 = 一个客户端就能占满连接（fd 耗尽即服务不可用）。
     // 这里按 IP 与全局各设一道闸，超了直接 503 + Retry-After，而不是慢慢耗死。
-    const ip = String(req.headers['x-real-ip'] ?? req.socket?.remoteAddress ?? 'unknown');
+    // Caddy does not set X-Real-IP; use Express's trust-proxy-aware req.ip so the
+    // per-IP cap is actually per visitor rather than one shared 127.0.0.1 bucket.
+    const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
     const overGlobal = sseClients.size >= SSE_MAX_GLOBAL;
     const perIp = [...sseClients.values()].filter((client) => client.ip === ip).length;
     if (overGlobal || perIp >= SSE_MAX_PER_IP) {

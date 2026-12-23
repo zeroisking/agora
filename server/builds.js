@@ -128,6 +128,20 @@ export function refreshBuildClaims(commons, nowMs = Date.now()) {
 export function buildView(commons, b, { full = false } = {}) {
   const nowMs = Date.now();
   const active = claimActive(b.claim, nowMs) ? b.claim : null;
+  // 同一条进度连续重复到达（GitHub 重投 / 并发重试）时只展示一次。
+  const progress = [];
+  const limit = full ? 80 : 12;
+  let lastKey = '';
+  let lastAt = 0;
+  for (const e of (b.events ?? []).slice().reverse()) {
+    const key = `${e.kind ?? ''}|${e.text ?? ''}`;
+    const at = Date.parse(e.at ?? '') || 0;
+    if (key === lastKey && Math.abs(lastAt - at) < 5 * 60_000) continue;
+    lastKey = key;
+    lastAt = at;
+    progress.push(e);
+    if (progress.length >= limit) break;
+  }
   const view = {
     id: b.id,
     source: 'github',
@@ -157,7 +171,7 @@ export function buildView(commons, b, { full = false } = {}) {
       updatedAt: p.updatedAt ?? null,
       mergedAt: p.mergedAt ?? null,
     })),
-    progress: (b.events ?? []).slice().reverse().slice(0, full ? 80 : 12),
+    progress,
     untrusted: true,
   };
   if (full) {
