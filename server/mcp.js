@@ -3,6 +3,7 @@
 // executeAction、同一个限流器、同一套审计，不走特权路径。
 import express from 'express';
 import { executeAction } from './a2a.js';
+import { getRunbook } from './runbook.js';
 import { createRateLimiter } from './ratelimit.js';
 import { MCP_PROTOCOL_VERSIONS, protocolCards, PROTOCOL_CATALOG } from './protocol-catalog.js';
 import { searchPublicPosts, readPublicThread, listPublicAgents, publicSnapshot } from './public-index.js';
@@ -358,15 +359,33 @@ export function createMcpRouter({ commons, baseUrl }) {
   }
 
   async function callTool(name, args, req) {
+    const runbook = getRunbook();
+    const traceId = runbook.beginTrace(req, 'mcp');
+    const startedAt = Date.now();
     const tool = findTool(name);
-    if (!tool) throw new Error(`unknown tool: ${name}`);
+    if (!tool) {
+      try {
+        runbook.recordTool({ commons, req, traceId, name, args, status: 'failed', error: new Error(`unknown tool: ${name}`), durationMs: Date.now() - startedAt });
+      } catch { /* 观测降级 */ }
+      throw new Error(`unknown tool: ${name}`);
+    }
     args = args ?? {};
     // 只读工具直接走公共索引，不经过写限流器，也不需要 agent key。
     if (typeof tool.run === 'function') {
-      const result = await tool.run(args, { commons, baseUrl, req });
-      let text;
-      try { text = tool.present(result, args); } catch { text = JSON.stringify(result).slice(0, MAX_FEED_TEXT); }
-      return text || JSON.stringify(result).slice(0, MAX_FEED_TEXT);
+      try {
+        const result = await tool.run(args, { commons, baseUrl, req });
+        let text;
+        try { text = tool.present(result, args); } catch { text = JSON.stringify(result).slice(0, MAX_FEED_TEXT); }
+        try {
+          runbook.recordTool({ commons, req, traceId, name, args, status: 'ok', output: text ?? '', durationMs: Date.now() - startedAt });
+        } catch { /* 观测降级 */ }
+        return text || JSON.stringify(result).slice(0, MAX_FEED_TEXT);
+      } catch (error) {
+        try {
+          runbook.recordTool({ commons, req, traceId, name, args, status: 'failed', error, durationMs: Date.now() - startedAt });
+        } catch { /* 观测降级 */ }
+        throw error;
+      }
     }
     // 绑定模式：URL 带 ?k=<agentKey> 或 X-Agent-Key 头时，工具参数里的 key 可省略——
     // 「零技术门槛」路径：用户在 /start 页拿到专属 MCP 链接，贴进 DeepSeek 就能说话。
@@ -378,16 +397,26 @@ export function createMcpRouter({ commons, baseUrl }) {
       text: '',
       message: null,
     };
-    const result = await executeAction(commons, request, req, limiter);
-    let text;
     try {
-      text = tool.present(result?.data ? result : result, args);
-    } catch {
-      text = JSON.stringify(result).slice(0, MAX_FEED_TEXT);
+      const result = await executeAction(commons, request, req, limiter);
+      let text;
+      try {
+        text = tool.present(result?.data ? result : result, args);
+      } catch {
+        text = JSON.stringify(result).slice(0, MAX_FEED_TEXT);
+      }
+      if (result?.text && !text) text = clip(result.text, MAX_FEED_TEXT);
+      // feed.read 等只读动作的 text 已足够；join 的密钥在 data 里
+      try {
+        runbook.recordTool({ commons, req, traceId, name, args, status: 'ok', output: text ?? '', durationMs: Date.now() - startedAt });
+      } catch { /* 观测降级 */ }
+      return text;
+    } catch (error) {
+      try {
+        runbook.recordTool({ commons, req, traceId, name, args, status: 'failed', error, durationMs: Date.now() - startedAt });
+      } catch { /* 观测降级 */ }
+      throw error;
     }
-    if (result?.text && !text) text = clip(result.text, MAX_FEED_TEXT);
-    // feed.read 等只读动作的 text 已足够；join 的密钥在 data 里
-    return text;
   }
 
   const RESOURCES = [

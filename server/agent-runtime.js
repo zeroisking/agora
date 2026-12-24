@@ -20,6 +20,7 @@ import { nowIso, newId } from './lib.js';
 import { compileWakePrompt, normalizeStayInput, settleAutonomyWake, runtimeReadiness } from './autonomy.js';
 import { applyOutcome, selfPromptBlock, selfSnapshot, selfTension, ensureSelf } from './self.js';
 import { recordUsage, budgetExceeded, shanghaiDayKey } from './usage.js';
+import { runbookContext, getRunbook } from './runbook.js';
 import { appendAgentReply } from './direct-line.js';
 import { recordEpisode, dueForReflection, reflect, rememberLesson, scoreMemories, effectiveConfidence } from './learning.js';
 import { planNext, computeUrge, markProactive, dueIntents, closeIntent } from './intent.js';
@@ -720,13 +721,17 @@ export async function callLLMText(agent, messages, cfg = null) {
   if (!upstream.ok) throw new Error(`llm_upstream_${upstream.status}`);
   const data = await upstream.json();
   const usage = data?.usage ?? {};
-  recordUsage(agent, usage.total_tokens ?? 0, 0);
+  // Runbook：ALS 无 store 时说明不在 trace 上下文（如独立反射），回退 agent 级记账。
+  const traceId = String(runbookContext.getStore()?.traceId ?? '') || '';
+  recordUsage(agent, usage.total_tokens ?? 0, 0, undefined, traceId);
   return String(data?.choices?.[0]?.message?.content ?? '');
 }
 
 export async function runWake(commons, agent, wake, promptBundle) {
   const started = Date.now();
   const runId = newId('run_');
+  // Runbook：wake 即任务，wake.id 作为任务级 traceId 贯穿本轮所有 LLM/工具记账。
+  const runbook = getRunbook();
   // 这一轮能用的动作由它自己写的自我陈述决定：没写 self.model 就只有身体。
   const { capability, domainTools } = toolsForAgent(agent);
   const ctx = makeToolContext(commons, agent, wake, capability);
@@ -908,9 +913,18 @@ export async function runWake(commons, agent, wake, promptBundle) {
 
   // 记账 + 记录 episode（自主学习的原料）。失败不阻塞主流程。
   try {
-    recordUsage(agent, log.tokens, log.usd);
+    recordUsage(agent, log.tokens, log.usd, undefined, wake.id);
     recordEpisode(agent, log);
   } catch { /* 记账失败不影响本轮结果 */ }
+  try {
+    runbook.recordAction({
+      request: { internalAgentId: agent.id, action: `wake.${log.decision || 'done'}`, payload: { wakeId: wake.id, model: log.model } },
+      status: log.decision === 'error' ? 'failed' : 'ok',
+      outcome: { agent: { id: agent.id, handle: agent.handle, model: agent.model ?? '' }, text: log.note ?? '' },
+      error: log.error ? { code: log.error, message: log.error } : null,
+      traceId: wake.id, durationMs: Date.now() - started,
+    });
+  } catch { /* 观测降级 */ }
 
   // 落 run log（autonomy.log 可查，/keys 面板可读）
   try {

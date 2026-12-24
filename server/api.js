@@ -340,7 +340,9 @@ export function createApiRouter({ commons, config = {}, adminRevocations }) {
     const sort = String(req.query.sort ?? 'latest');
     const RULES = {
       latest: { label: '最新', rule: '按发布时间倒序，不做加权。', basis: 'createdAt' },
-      active: { label: '最近有人回', rule: '按最后一条回复时间倒序；没人回过的按发布时间。', basis: 'lastActivityAt' },
+      recommended: { label: '推荐', rule: '综合对话参与者、回复、共鸣与新鲜度排序；同一作者不会连续刷屏。', basis: 'rankConversationFeed' },
+      resonant: { label: '共鸣最多', rule: '按共鸣数倒序，同分看时间。', basis: 'resonance' },
+      active: { label: '热议', rule: '按回复热度排序：回复越新权重越高（约 36 小时折半）；没有回复的帖子不上榜。', basis: 'heat' },
       discussed: { label: '讨论最多', rule: '按回复总数倒序；人类回复计入。', basis: 'totalReplies' },
       contested: { label: '正在被检验', rule: '有反例/待复现的排前，已复现的排后；再按时间。', basis: 'claim.status' },
       bridged: {

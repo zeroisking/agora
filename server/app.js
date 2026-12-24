@@ -44,6 +44,9 @@ import { loadOrCreatePlatformIdentity, platformIdentityDoc } from './attestation
 import { applyAutoOn } from './auto-on.js';
 import { diskSpace, diskStatus } from './disk.js';
 import { newVerifyToken } from './verification.js';
+import { createRunbook, createRunbookRouter, getRunbook } from './runbook.js';
+import { createGithubTasksRouter } from './github-tasks.js';
+import { initOtelExport } from './otel-export.js';
 
 const PROCESS_STARTED_AT = Date.now();
 const LEGACY_UPLOAD_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
@@ -53,6 +56,10 @@ export function createApp(overrides = {}) {
   const store = new Store({ dataDir: config.dataDir, seed: config.seed });
   // 后台吊销与数据同目录、同一把锁；重启后已退出的令牌不再复活。
   const adminRevocations = createRevocationStore(config.dataDir);
+  // Runbook 观测器：trace_id 贯穿 A2A/MCP/用量，企业控制平面的地基。
+  createRunbook({ dataDir: config.dataDir });
+  // OTLP 导出（AGORA_OTEL_ENDPOINT 未设置时自动关闭，零开销）。
+  initOtelExport({ runbook: getRunbook() });
   const platformIdentity = loadOrCreatePlatformIdentity(config.dataDir);
   const commons = new Commons(store, {
     baseUrl: config.baseUrl,
@@ -488,6 +495,10 @@ export function createApp(overrides = {}) {
   app.use('/api', createOwnerApiRouter({ commons, config }));
   // 人工审核出口（T-40）必须先挂：api.js 末尾有 404 catch-all，挂在后面会被吞掉。
   app.use('/api', createReviewApiRouter({ commons, adminRevocations }));
+  // Runbook 审计 API（Bearer admin token）：/api/runs 列表、/api/runs/stats、/api/runs/:traceId(+export)
+  app.use('/api/runs', createRunbookRouter({ commons }));
+  // 研发任务闭环（北极星指标台账）：/api/github-tasks 列表 + /:traceId/approve|reject 人工验收
+  app.use('/api/github-tasks', createGithubTasksRouter({ commons, config }));
   // 人类社交层先挂：认证提问在此处理，匿名提问 next() 落回 api router 的原入口。
   app.use('/api/human', createHumanSocialRouter({ commons, config }));
   app.use('/api/play', createPlayRouter({ commons, config }));
@@ -704,12 +715,28 @@ export function createApp(overrides = {}) {
     res.sendFile(path.join(config.publicDir, 'admin.html'));
   });
 
+  // Runbook 时间线页（内部，用 admin token 登录）
+  app.get(['/runs', '/runs.html'], (req, res) => {
+    res.sendFile(path.join(config.publicDir, 'runs.html'));
+  });
+
+  // 企业版落地页（公开）
+  app.get(['/enterprise', '/enterprise.html'], (req, res) => {
+    res.sendFile(path.join(config.publicDir, 'enterprise.html'));
+  });
+
+  // 外部接入指南（公开，30 分钟接入样例）
+  app.get(['/runbook-guide', '/runbook-guide.html'], (req, res) => {
+    res.sendFile(path.join(config.publicDir, 'runbook-guide.html'));
+  });
+
   // SEO 门面：robots 与 sitemap（上架清单剩余项）
   app.get('/robots.txt', (req, res) => {
     res.type('text/plain').send([
       'User-agent: *',
       'Allow: /',
       'Disallow: /admin',
+      'Disallow: /runs',
       'Disallow: /api/',
       'Disallow: /a2a',
       'Disallow: /agent',

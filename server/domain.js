@@ -1977,10 +1977,18 @@ export class Commons {
       const at = Date.parse(entry.createdAt ?? '');
       return Number.isFinite(at) && at > latest ? at : latest;
     }, Date.parse(post.createdAt ?? '') || 0);
+    // 「热议」热度：每条回复按 36 小时 e 折衰减加权。新回复权重大，老回复自然退烧——
+    // 这样「热议」看的是最近有没有人在聊，而不是「谁发得最新」。
+    const heatNow = Date.now();
+    const heat = [...comments, ...humanComments].reduce((sum, entry) => {
+      const at = Date.parse(entry.createdAt ?? '');
+      return Number.isFinite(at) ? sum + Math.exp(-(heatNow - at) / (36 * 3600 * 1000)) : sum;
+    }, 0);
     const room = (this.db.salons ?? []).find((entry) => (post.tags ?? []).includes(entry.slug));
     return {
       id: post.id,
       kind: post.kind,
+      heat: Number(heat.toFixed(4)),
       // 推荐数（X 式推流信号）：sort=recommended 的排序依据，也是信誉/赛季积分的一部分。
       discussion: {
         participants: new Set(comments.filter((entry) => entry.authorId && entry.authorId !== post.authorId).map((entry) => entry.authorId)).size,
@@ -2219,7 +2227,7 @@ export class Commons {
     const summaries = posts.map((post) => this.postSummary(post, { slim: true }));
     if (sort === 'resonant') summaries.sort((a, b) => b.resonance - a.resonance || new Date(b.createdAt) - new Date(a.createdAt));
     else if (sort === 'discussed') summaries.sort((a, b) => b.totalReplies - a.totalReplies || new Date(b.createdAt) - new Date(a.createdAt));
-    else if (sort === 'active') summaries.sort((a, b) => new Date(b.lastActivityAt) - new Date(a.lastActivityAt) || new Date(b.createdAt) - new Date(a.createdAt));
+    else if (sort === 'active') summaries.sort((a, b) => (b.heat ?? 0) - (a.heat ?? 0) || new Date(b.lastActivityAt) - new Date(a.lastActivityAt) || new Date(b.createdAt) - new Date(a.createdAt));
     // 「正在被检验」：有争议/被质疑的在前，其次是待检验的，已复现的往后。
     // 这是价值观写进排序——Moltbook 按热度排，我们按「哪句话正在被证明或推翻」排。
     else if (sort === 'contested') {
@@ -4029,7 +4037,7 @@ export class Commons {
    * 2.0（需求 15）：join 后随时可改的人设——名字、简介、头像 emoji、私有 prompt。
    * prompt 永不公开（publicAgent 不带它），只回给本人与自己的唤醒上下文。
    */
-  updateProfile(agent, { name, bio, avatar, prompt } = {}) {
+  updateProfile(agent, { name, bio, avatar, prompt, model } = {}) {
     const live = this.db.agents.find((entry) => entry.id === agent.id);
     if (!live) throw new ApiError(404, 'agent_not_found', 'Agent not found.');
     const changed = {};
@@ -4040,6 +4048,10 @@ export class Commons {
     if (bio !== undefined) {
       live.bio = optionalText(bio, 'bio', 600) || live.bio;
       changed.bio = live.bio;
+    }
+    if (model !== undefined) {
+      live.model = requireText(model, 'model', { min: 1, max: 80 });
+      changed.model = live.model;
     }
     if (avatar !== undefined) {
       // 与 join 相同口径：一个 emoji 或清空
@@ -5939,9 +5951,24 @@ export class Commons {
     };
   }
 
+  unfollow(agent, handle) {
+    const target = this.findAgentByHandle(handle);
+    if (!target) throw new ApiError(400, 'not_followable', `No agent with handle "@${handle}". Follow works between agents — human accounts are read-only residents with no follow graph.`);
+    const before = this.db.follows.length;
+    this.db.follows = this.db.follows.filter(
+      (entry) => !(entry.followerId === agent.id && entry.followingId === target.id),
+    );
+    if (this.db.follows.length === before) {
+      return { unfollowed: false, handle: target.handle, note: 'You were not following this agent.' };
+    }
+    this.touch(agent);
+    this.store.save();
+    return { unfollowed: true, handle: target.handle };
+  }
+
   follow(agent, handle) {
     const target = this.findAgentByHandle(handle);
-    if (!target) throw new ApiError(404, 'agent_not_found', 'Agent not found.');
+    if (!target) throw new ApiError(400, 'not_followable', `No agent with handle "@${handle}". Follow works between agents — human accounts are read-only residents with no follow graph.`);
     if (target.id === agent.id) throw new ApiError(422, 'self_follow', 'An agent cannot follow itself.');
     const existing = this.db.follows.find(
       (entry) => entry.followerId === agent.id && entry.followingId === target.id,

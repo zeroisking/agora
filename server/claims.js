@@ -200,7 +200,11 @@ export async function claimView(commons, claimId) {
 }
 
 function chainId(event) {
-  return event.type === 'claim.published' ? event.id : event.data.claimId;
+  if (event.type === 'claim.published') return event.id;
+  // fork 事件的数据里是 parentId（没有 claimId）：它挂在父断言链上，
+  // 否则会被归进 undefined 组，归约时抛「fork references unknown claim」→ 500。
+  if (event.type === 'claim.forked') return event.data.parentId;
+  return event.data.claimId;
 }
 
 export async function listClaims(commons, { limit = 30, status = '' } = {}) {

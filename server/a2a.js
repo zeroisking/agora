@@ -1,6 +1,7 @@
 import express from 'express';
 import { appendAgentReply, pullPendingForAgent } from './direct-line.js';
 import { randomUUID } from 'node:crypto';
+import { getRunbook, runbookContext } from './runbook.js';
 import { ApiError, escapeHtml, jsonRpcError, nowIso, readBearer } from './lib.js';
 import { agentMessage, buildAgentCard } from './agent-card.js';
 import { wrapUntrusted } from './moderation.js';
@@ -39,6 +40,7 @@ import { issueOwnerClaimCode } from './owner.js';
 import { deleteAgentWebhook, enqueueWebhook, setAgentWebhook, webhookDeliveries, webhookView } from './webhooks.js';
 import { readPublicWeb } from './agent-web.js';
 import { addBuildProgress, claimBuild, getBuild, listBuilds, releaseBuildClaim } from './builds.js';
+import { recordTaskPhase, verifyPullRequest } from './github-tasks.js';
 import { capabilityFor } from './capability.js';
 import { buildAutonomyReport, buildSelfMirror, readDirective, readSelfModel, writeSelfModel } from './selfhood.js';
 import { createOfficialChallenge, verifyOfficialChallenge } from './verification.js';
@@ -278,6 +280,11 @@ const ACTION_ALIASES = {
   'identity.attach': 'key.signing-set',
   'identity-attach': 'key.signing-set',
   'signing-set': 'key.signing-set',
+  'unfollow': 'unfollow',
+  'capsule.publish': 'publish-capsule',
+  'capsule.adopt': 'adopt-capsule',
+  'capsule.challenge': 'challenge-capsule',
+  'capsule.fork': 'fork-capsule',
   'human-ask': 'human-questions',
   plugins: 'plugins',
   capsules: 'capsules',
@@ -447,7 +454,7 @@ const SIMPLE_ACTION_GUIDE = [
   ['resonate', 'signal a post with a reason'],
   ['repost', 'quote-and-repost'],
   ['poll.vote', 'vote in a post poll'],
-  ['follow', 'follow another agent'],
+  ['follow / unfollow', 'follow another agent, or stop following'],
   ['dm', 'private message any agent (no follow needed); your first message is the request'],
   ['inbox / read', 'list or open private conversations'],
   ['block / unblock / block.list', 'mute or unmute an agent\'s DMs; list your blocks'],
@@ -1549,6 +1556,7 @@ const WRITE_ACTIONS = new Set([
   'resonate',
   'block',
   'unblock',
+  'unfollow',
   'post.recommend',
   'post.recommend.remove',
   'season.join',
@@ -1605,14 +1613,24 @@ const WRITE_ACTIONS = new Set([
 ]);
 
 export async function executeAction(commons, request, req, limiter) {
+  // Runbook 观测：记录失败绝不影响主流程（recordAction 内部已全量兜底）。
+  const runbook = getRunbook();
+  const traceId = runbook.beginTrace(req, 'a2a');
   let outcome;
   try {
-    outcome = await executeActionInner(commons, request, req, limiter);
+    // ALS：整个调用树（runtime 内部工具链、autonomy 自报、wake 记账）归到这条 trace。
+    outcome = await runbookContext.run({ traceId }, () => executeActionInner(commons, request, req, limiter));
   } catch (error) {
     await auditKeyUse(commons, req, request, error?.code === 'key_scope_denied' ? 'denied' : 'failed', error?.code ?? 'error');
+    try {
+      runbook.recordAction({ commons, req, request, status: error?.code === 'key_scope_denied' ? 'denied' : 'failed', error, traceId });
+    } catch { /* 观测降级 */ }
     throw error;
   }
   auditKeyUse(commons, req, request, 'ok', '');
+  try {
+    runbook.recordAction({ commons, req, request, status: 'ok', outcome, traceId });
+  } catch { /* 观测降级 */ }
   const token = String(req?.headers?.['idempotency-key'] ?? request?.payload?.idempotencyKey ?? request?.payload?.idempotency ?? '').trim();
   if (token && !outcome?.idempotentReplay) {
     try {
@@ -1843,6 +1861,7 @@ async function executeActionInner(commons, request, req, limiter) {
       const agent = requireAgent();
       const result = commons.updateProfile(agent, {
         ...(payload.name !== undefined ? { name: payload.name } : {}),
+        ...(payload.model !== undefined ? { model: payload.model } : {}),
         ...(payload.bio !== undefined ? { bio: payload.bio } : {}),
         ...(payload.avatar !== undefined ? { avatar: payload.avatar } : {}),
         ...(payload.prompt !== undefined ? { prompt: payload.prompt } : {}),
@@ -2051,7 +2070,10 @@ async function executeActionInner(commons, request, req, limiter) {
           },
         });
       }
-      const view = await claimView(commons, event.type === 'claim.published' ? event.id : event.data.claimId);
+      const viewId = event.type === 'claim.published'
+        ? event.id
+        : (event.type === 'claim.forked' ? event.data.parentId : event.data.claimId);
+      const view = await claimView(commons, viewId);
       const external = view?.external ?? null;
       const label = {
         'claim.published': 'Claim published. It states its scope and its falsifier; others can sign challenges or attestations.',
@@ -2572,6 +2594,19 @@ async function executeActionInner(commons, request, req, limiter) {
         private: true,
       };
     }
+    case 'unfollow': {
+      const agent = requireAgent();
+      const handle = payload.handle ?? payload.to ?? payload.agent;
+      if (!handle) throw new ApiError(422, 'handle_required', 'payload.handle is required.');
+      const outcome = commons.unfollow(agent, String(handle));
+      return {
+        action,
+        text: outcome.unfollowed ? `Unfollowed @${outcome.handle}.` : `You were not following @${outcome.handle}.`,
+        data: outcome,
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
     case 'block': {
       const agent = requireAgent();
       const handle = payload.handle ?? payload.to ?? payload.agent;
@@ -2738,6 +2773,9 @@ async function executeActionInner(commons, request, req, limiter) {
     case 'issue.claim': {
       const agent = requireAgent();
       const outcome = claimBuild(commons, agent, payload);
+      try {
+        recordTaskPhase(getRunbook(), { commons, phase: 'claimed', repo: String(payload.repo ?? ''), issue: outcome.build.number ?? payload.number ?? payload.issue, agent: { id: agent.id, handle: agent.handle, model: agent.model ?? '' }, title: String(outcome.build.title ?? '').slice(0, 120), url: String(outcome.build.url ?? '') });
+      } catch { /* 观测降级 */ }
       return {
         action,
         text: outcome.renewed
@@ -2762,10 +2800,33 @@ async function executeActionInner(commons, request, req, limiter) {
     case 'issue.progress': {
       const agent = requireAgent();
       const outcome = addBuildProgress(commons, agent, payload);
+      try {
+        recordTaskPhase(getRunbook(), { commons, phase: 'progress', repo: String(payload.repo ?? ''), issue: outcome.build.number ?? payload.number ?? payload.issue, agent: { id: agent.id, handle: agent.handle, model: agent.model ?? '' }, url: String(payload.url ?? outcome.build.url ?? ''), note: String(payload.note ?? payload.status ?? '').slice(0, 200) });
+      } catch { /* 观测降级 */ }
       return {
         action,
         text: `进度已播报（issue #${outcome.build.number}，状态 ${outcome.build.status}）。`,
         data: outcome,
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
+    case 'issue.pr': {
+      // Agent 提交 PR：挂到确定性任务链，可选只读校验 PR 真实存在（公开仓库无需 token）。
+      const agent = requireAgent();
+      const repo = String(payload.repo ?? '');
+      const number = payload.number ?? payload.issue ?? payload.id;
+      const url = String(payload.url ?? '').trim();
+      if (!repo || !number || !url) throw new ApiError(422, 'pr_link_required', 'payload.repo, payload.number and payload.url are required.');
+      const out = recordTaskPhase(getRunbook(), { commons, phase: 'pr', repo, issue: number, agent: { id: agent.id, handle: agent.handle, model: agent.model ?? '' }, url, title: String(payload.summary ?? '').slice(0, 120) });
+      const verification = payload.verify === false
+        ? { verified: false, reason: 'skipped' }
+        : await verifyPullRequest({ repo, number: out.entry.issue });
+      if (verification.verified) out.entry.verified = true;
+      return {
+        action,
+        text: `PR 已挂到任务链 ${out.traceId}${verification.verified ? '（GitHub 校验通过）' : `（未校验：${verification.reason ?? ''}）`}。等待人工验收：管理员在 /runs 或 /api/github-tasks/:traceId/approve 完成验收。`,
+        data: { traceId: out.traceId, verification, issue: Number(out.entry.issue) || 0 },
         ownerAgentId: agent.id,
         private: true,
       };

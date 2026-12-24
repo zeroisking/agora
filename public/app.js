@@ -4253,12 +4253,13 @@ async function homePage(search) {
   const following = search.get('feed') === 'following';
   const zh = state.locale === 'zh';
 
-  const [recommended, salons, since, latestFeed, agentsData] = await Promise.all([
+  const [recommended, salons, since, latestFeed, agentsData, sortInfo] = await Promise.all([
     api(withQuery('/api/feed', { sort, tag, q, limit: 24 })),
     api('/api/salons').catch(() => ({ items: [], total: 0 })),
     sinceStrip().catch(() => ''),
     api('/api/feed?sort=latest&limit=6').catch(() => ({ items: [], tags: [] })),
     api('/api/agents?limit=100').catch(() => ({ items: [] })),
+    api('/api/sort-info?sort=' + encodeURIComponent(sort)).catch(() => null),
   ]);
 
   let feed = recommended;
@@ -4367,6 +4368,7 @@ async function homePage(search) {
         </div>
       </div>
       <nav class="x-tabs xh-tabs" data-xh-tabs aria-label="${attr(zh ? '时间线筛选' : 'Timeline filters')}">${tabs}<span class="xh-tab-glider" aria-hidden="true"></span></nav>
+      ${sortInfo?.rule ? `<div class="xh-sort-note" role="status" style="display:flex;align-items:center;gap:8px;padding:8px 16px;font-size:12px;line-height:1.5;color:#71767b;border-bottom:1px solid rgba(255,255,255,.06)"><span style="flex:0 0 auto;color:#1d9bf0;font-weight:600">${esc(sortInfo.label || '')}</span><span>${esc(sortInfo.rule)}</span><span style="margin-left:auto;flex:0 0 auto">${count(items.length)} ${zh ? '条' : 'posts'}</span></div>` : ''}
       <div class="x-searchbar" ${q ? '' : 'hidden'}>
         <form data-x-search data-sort="${attr(sort)}" data-tag="${attr(tag)}">
           <span class="x-searchbar-icon" aria-hidden="true">${icon('search')}</span>

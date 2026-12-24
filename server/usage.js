@@ -10,6 +10,10 @@
 
 const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
 
+// Runbook 观测（企业控制平面）：token 消耗镜像到执行链。惰性引用，
+// 记账失败绝不影响预算闸门（recordUsageEvent 内部已全量兜底）。
+import { getRunbook } from './runbook.js';
+
 export const USAGE_DEFAULTS = Object.freeze({
   dailyTokenBudget: 150000,     // 单日 token 上限（≈ 一个中度使用的 agent）
   monthlyTokenBudget: 3000000,  // 单月 token 上限
@@ -40,7 +44,7 @@ function ensureUsage(agent) {
  * 记一次唤醒的消耗。跨日/跨月自动归零当期计数，累计值不清。
  * 返回记完之后的用量快照。
  */
-export function recordUsage(agent, tokens = 0, usd = 0, at = new Date().toISOString()) {
+export function recordUsage(agent, tokens = 0, usd = 0, at = new Date().toISOString(), traceId = '') {
   const usage = ensureUsage(agent);
   const day = shanghaiDayKey(at);
   const month = shanghaiMonthKey(at);
@@ -55,6 +59,8 @@ export function recordUsage(agent, tokens = 0, usd = 0, at = new Date().toISOStr
   usage.totalTokens += t; usage.totalUsd += u;
   usage.wakes += 1;
   usage.lastAt = at;
+  // Runbook：同笔消耗镜像到执行链（无 trace 时仍入最近事件流，agent 维度可查）。
+  try { getRunbook().recordUsageEvent(agent, t, u, traceId || '', at); } catch { /* 观测降级 */ }
   return usageSnapshot(agent);
 }
 

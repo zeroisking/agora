@@ -10,6 +10,8 @@
 import express from 'express';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { normalizeRepo, syncGithubIssue, syncGithubIssueComment, syncGithubPullRequest } from './builds.js';
+import { getRunbook } from './runbook.js';
+import { recordTaskPhase, recordCi, linkSha, traceForSha, prTraceId } from './github-tasks.js';
 
 const MAX_SEEN_DELIVERIES = 500;
 
@@ -77,9 +79,36 @@ export function createGithubWebhookRouter({ commons, config = {} }) {
       if (event === 'issues') {
         result = { handled: true, ...syncGithubIssue(commons, { repo, issue: payload.issue, action: String(payload.action ?? ''), sender: String(payload.sender?.login ?? '') }) };
         result = { handled: true, created: result.created, number: result.build?.number };
+        if (String(payload.action ?? '') === 'opened' && payload.issue?.number) {
+          try {
+            const out = recordTaskPhase(getRunbook(), { commons, phase: 'created', repo, issue: payload.issue.number, title: String(payload.issue?.title ?? '').slice(0, 120), url: String(payload.issue?.html_url ?? ''), note: String(payload.issue?.body ?? '').slice(0, 200) });
+            result.taskTrace = out.traceId;
+          } catch { /* 观测降级 */ }
+        }
       } else if (event === 'pull_request') {
         const synced = syncGithubPullRequest(commons, { repo, pr: payload.pull_request, action: String(payload.action ?? ''), sender: String(payload.sender?.login ?? '') });
         result = { handled: synced.matched > 0, matched: synced.matched };
+        // PR → 任务链：标题/正文 Fixes/Closes/Resolves #N 或分支名 issue-N 自动关联；关联不到则独立成链（仍可审计）。
+        const pr = payload.pull_request ?? {};
+        const refMatch = (String(pr.title ?? '') + '\n' + String(pr.body ?? '')).match(/(?:fixes|closes|resolves)\s+#(\d+)/i) || String(pr.head?.ref ?? '').match(/issue[-_](\d+)/i);
+        const headSha = String(pr.head?.sha ?? '');
+        try {
+          const out = refMatch
+            ? recordTaskPhase(getRunbook(), { commons, phase: 'pr', repo, issue: refMatch[1], url: String(pr.html_url ?? ''), title: String(pr.title ?? '').slice(0, 120), sha: headSha })
+            : recordTaskPhase(getRunbook(), { commons, phase: 'pr', repo, issue: 'pr-' + (pr.number ?? 0), url: String(pr.html_url ?? ''), title: String(pr.title ?? '').slice(0, 120), sha: headSha });
+          linkSha(out.traceId, headSha);
+          result.taskTrace = out.traceId;
+        } catch { /* 观测降级 */ }
+      } else if (event === 'status') {
+        // CI 状态（commit status）按 sha 回写关联任务链；关联不到则独立成链。
+        const tid = traceForSha(payload.sha) || prTraceId(repo, 'ci-' + String(payload.sha ?? '').slice(0, 7));
+        recordCi(getRunbook(), { commons, traceId: tid, repo, sha: payload.sha, state: String(payload.state ?? ''), name: String(payload.context ?? '') });
+        result = { handled: true, trace: tid };
+      } else if (event === 'workflow_run') {
+        const wr = payload.workflow_run ?? {};
+        const tid = traceForSha(wr.head_sha) || prTraceId(repo, 'ci-' + String(wr.head_sha ?? '').slice(0, 7));
+        recordCi(getRunbook(), { commons, traceId: tid, repo, sha: wr.head_sha, state: String(wr.conclusion ?? wr.status ?? ''), name: String(wr.name ?? '') });
+        result = { handled: true, trace: tid };
       } else if (event === 'issue_comment') {
         if (payload.issue?.pull_request) {
           result = { handled: false, ignored: 'pr_comment' };
