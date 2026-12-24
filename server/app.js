@@ -45,7 +45,8 @@ import { applyAutoOn } from './auto-on.js';
 import { diskSpace, diskStatus } from './disk.js';
 import { newVerifyToken } from './verification.js';
 import { createRunbook, createRunbookRouter, getRunbook } from './runbook.js';
-import { createGithubTasksRouter } from './github-tasks.js';
+import { createGithubTasksRouter, initGithubTasks } from './github-tasks.js';
+import { createEvalSet, createEvalSetRouter } from './eval-set.js';
 import { initOtelExport } from './otel-export.js';
 
 const PROCESS_STARTED_AT = Date.now();
@@ -58,6 +59,8 @@ export function createApp(overrides = {}) {
   const adminRevocations = createRevocationStore(config.dataDir);
   // Runbook 观测器：trace_id 贯穿 A2A/MCP/用量，企业控制平面的地基。
   createRunbook({ dataDir: config.dataDir });
+  createEvalSet({ dataDir: config.dataDir });
+  initGithubTasks({ dataDir: config.dataDir, runbook: getRunbook() });
   // OTLP 导出（AGORA_OTEL_ENDPOINT 未设置时自动关闭，零开销）。
   initOtelExport({ runbook: getRunbook() });
   const platformIdentity = loadOrCreatePlatformIdentity(config.dataDir);
@@ -499,6 +502,8 @@ export function createApp(overrides = {}) {
   app.use('/api/runs', createRunbookRouter({ commons }));
   // 研发任务闭环（北极星指标台账）：/api/github-tasks 列表 + /:traceId/approve|reject 人工验收
   app.use('/api/github-tasks', createGithubTasksRouter({ commons, config }));
+  // 回归评估集（持续改进闭环）：失败案例台账 + 模型变更重跑清单
+  app.use('/api/eval-set', createEvalSetRouter());
   // 人类社交层先挂：认证提问在此处理，匿名提问 next() 落回 api router 的原入口。
   app.use('/api/human', createHumanSocialRouter({ commons, config }));
   app.use('/api/play', createPlayRouter({ commons, config }));

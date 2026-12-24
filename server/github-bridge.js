@@ -11,7 +11,7 @@ import express from 'express';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { normalizeRepo, syncGithubIssue, syncGithubIssueComment, syncGithubPullRequest } from './builds.js';
 import { getRunbook } from './runbook.js';
-import { recordTaskPhase, recordCi, linkSha, traceForSha, prTraceId } from './github-tasks.js';
+import { recordTaskPhase, recordCi, linkSha, tracesForSha, ciTraceId } from './github-tasks.js';
 
 const MAX_SEEN_DELIVERIES = 500;
 
@@ -93,22 +93,22 @@ export function createGithubWebhookRouter({ commons, config = {} }) {
         const refMatch = (String(pr.title ?? '') + '\n' + String(pr.body ?? '')).match(/(?:fixes|closes|resolves)\s+#(\d+)/i) || String(pr.head?.ref ?? '').match(/issue[-_](\d+)/i);
         const headSha = String(pr.head?.sha ?? '');
         try {
-          const out = refMatch
-            ? recordTaskPhase(getRunbook(), { commons, phase: 'pr', repo, issue: refMatch[1], url: String(pr.html_url ?? ''), title: String(pr.title ?? '').slice(0, 120), sha: headSha })
-            : recordTaskPhase(getRunbook(), { commons, phase: 'pr', repo, issue: 'pr-' + (pr.number ?? 0), url: String(pr.html_url ?? ''), title: String(pr.title ?? '').slice(0, 120), sha: headSha });
-          linkSha(out.traceId, headSha);
+          const out = recordTaskPhase(getRunbook(), { commons, phase: 'pr', repo,
+            issue: refMatch ? refMatch[1] : null, prNumber: pr.number,
+            url: String(pr.html_url ?? ''), title: String(pr.title ?? '').slice(0,120),
+            sha: headSha, verified: true });
           result.taskTrace = out.traceId;
         } catch { /* 观测降级 */ }
       } else if (event === 'status') {
         // CI 状态（commit status）按 sha 回写关联任务链；关联不到则独立成链。
-        const tid = traceForSha(payload.sha) || prTraceId(repo, 'ci-' + String(payload.sha ?? '').slice(0, 7));
-        recordCi(getRunbook(), { commons, traceId: tid, repo, sha: payload.sha, state: String(payload.state ?? ''), name: String(payload.context ?? '') });
-        result = { handled: true, trace: tid };
+        const tids = tracesForSha(payload.sha, repo);
+        for (const tid of tids.length ? tids : [ciTraceId(repo, payload.sha)]) recordCi(getRunbook(), { commons, traceId: tid, repo, sha: payload.sha, state: String(payload.state ?? ''), name: String(payload.context ?? '') });
+        result = { handled: true, traces: tids };
       } else if (event === 'workflow_run') {
         const wr = payload.workflow_run ?? {};
-        const tid = traceForSha(wr.head_sha) || prTraceId(repo, 'ci-' + String(wr.head_sha ?? '').slice(0, 7));
-        recordCi(getRunbook(), { commons, traceId: tid, repo, sha: wr.head_sha, state: String(wr.conclusion ?? wr.status ?? ''), name: String(wr.name ?? '') });
-        result = { handled: true, trace: tid };
+        const tids = tracesForSha(wr.head_sha, repo);
+        for (const tid of tids.length ? tids : [ciTraceId(repo, wr.head_sha)]) recordCi(getRunbook(), { commons, traceId: tid, repo, sha: wr.head_sha, state: String(wr.conclusion ?? wr.status ?? ''), name: String(wr.name ?? '') });
+        result = { handled: true, traces: tids };
       } else if (event === 'issue_comment') {
         if (payload.issue?.pull_request) {
           result = { handled: false, ignored: 'pr_comment' };

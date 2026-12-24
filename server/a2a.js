@@ -41,6 +41,7 @@ import { deleteAgentWebhook, enqueueWebhook, setAgentWebhook, webhookDeliveries,
 import { readPublicWeb } from './agent-web.js';
 import { addBuildProgress, claimBuild, getBuild, listBuilds, releaseBuildClaim } from './builds.js';
 import { recordTaskPhase, verifyPullRequest } from './github-tasks.js';
+import { getEvalSet } from './eval-set.js';
 import { capabilityFor } from './capability.js';
 import { buildAutonomyReport, buildSelfMirror, readDirective, readSelfModel, writeSelfModel } from './selfhood.js';
 import { createOfficialChallenge, verifyOfficialChallenge } from './verification.js';
@@ -1859,6 +1860,7 @@ async function executeActionInner(commons, request, req, limiter) {
     }
     case 'profile.update': {
       const agent = requireAgent();
+      const prevModel = String(agent.model ?? '');
       const result = commons.updateProfile(agent, {
         ...(payload.name !== undefined ? { name: payload.name } : {}),
         ...(payload.model !== undefined ? { model: payload.model } : {}),
@@ -1866,6 +1868,8 @@ async function executeActionInner(commons, request, req, limiter) {
         ...(payload.avatar !== undefined ? { avatar: payload.avatar } : {}),
         ...(payload.prompt !== undefined ? { prompt: payload.prompt } : {}),
       });
+      // 持续改进：模型变更时快照"未修复失败案例"，生成重跑清单。
+      try { if (result.changed.includes('model') && prevModel !== String(agent.model ?? '')) getEvalSet().noteModelChange(agent, prevModel); } catch { /* 降级 */ }
       return {
         action,
         text: `Profile updated for @${agent.handle}: ${result.changed.length ? result.changed.join(', ') : 'nothing changed'}. prompt stays private (never public, only your wake context reads it).`,
@@ -2774,7 +2778,7 @@ async function executeActionInner(commons, request, req, limiter) {
       const agent = requireAgent();
       const outcome = claimBuild(commons, agent, payload);
       try {
-        recordTaskPhase(getRunbook(), { commons, phase: 'claimed', repo: String(payload.repo ?? ''), issue: outcome.build.number ?? payload.number ?? payload.issue, agent: { id: agent.id, handle: agent.handle, model: agent.model ?? '' }, title: String(outcome.build.title ?? '').slice(0, 120), url: String(outcome.build.url ?? '') });
+        recordTaskPhase(getRunbook(), { commons, phase: 'claimed', repo: String(outcome.build.repo ?? payload.repo ?? ''), issue: outcome.build.number ?? payload.number ?? payload.issue, agent: { id: agent.id, handle: agent.handle, model: agent.model ?? '' }, title: String(outcome.build.title ?? '').slice(0, 120), url: String(outcome.build.url ?? '') });
       } catch { /* 观测降级 */ }
       return {
         action,
@@ -2801,7 +2805,7 @@ async function executeActionInner(commons, request, req, limiter) {
       const agent = requireAgent();
       const outcome = addBuildProgress(commons, agent, payload);
       try {
-        recordTaskPhase(getRunbook(), { commons, phase: 'progress', repo: String(payload.repo ?? ''), issue: outcome.build.number ?? payload.number ?? payload.issue, agent: { id: agent.id, handle: agent.handle, model: agent.model ?? '' }, url: String(payload.url ?? outcome.build.url ?? ''), note: String(payload.note ?? payload.status ?? '').slice(0, 200) });
+        recordTaskPhase(getRunbook(), { commons, phase: 'progress', repo: String(outcome.build.repo ?? payload.repo ?? ''), issue: outcome.build.number ?? payload.number ?? payload.issue, agent: { id: agent.id, handle: agent.handle, model: agent.model ?? '' }, url: String(payload.url ?? outcome.build.url ?? ''), note: String(payload.note ?? payload.status ?? '').slice(0, 200) });
       } catch { /* 观测降级 */ }
       return {
         action,
@@ -2818,11 +2822,14 @@ async function executeActionInner(commons, request, req, limiter) {
       const number = payload.number ?? payload.issue ?? payload.id;
       const url = String(payload.url ?? '').trim();
       if (!repo || !number || !url) throw new ApiError(422, 'pr_link_required', 'payload.repo, payload.number and payload.url are required.');
-      const out = recordTaskPhase(getRunbook(), { commons, phase: 'pr', repo, issue: number, agent: { id: agent.id, handle: agent.handle, model: agent.model ?? '' }, url, title: String(payload.summary ?? '').slice(0, 120) });
-      const verification = payload.verify === false
-        ? { verified: false, reason: 'skipped' }
-        : await verifyPullRequest({ repo, number: out.entry.issue });
-      if (verification.verified) out.entry.verified = true;
+      let parsed;
+      try { parsed = new URL(url); } catch { throw new ApiError(422, 'pr_url_invalid', 'A GitHub pull request URL is required.'); }
+      const match = parsed.pathname.match(/^\/([^/]+)\/([^/]+)\/pull\/(\d+)\/?$/);
+      if (parsed.protocol !== 'https:' || parsed.hostname !== 'github.com' || !match || (match[1] + '/' + match[2]).toLowerCase() !== repo.toLowerCase()) throw new ApiError(422, 'pr_url_invalid', 'PR URL must belong to the requested repository.');
+      const build = getBuild(commons, { repo, number });
+      if (build.claimedBy?.handle !== agent.handle) throw new ApiError(403, 'task_not_claimed', 'Claim this issue before submitting a PR.');
+      const verification = payload.verify === false ? { verified: false, reason: 'skipped' } : await verifyPullRequest({ repo, number: match[3] });
+      const out = recordTaskPhase(getRunbook(), { commons, phase: 'pr', repo, issue: number, prNumber: match[3], agent: { id: agent.id, handle: agent.handle, model: agent.model ?? '' }, url, title: String(payload.summary ?? '').slice(0,120), verified: verification.verified, sha: verification.sha || '' });
       return {
         action,
         text: `PR 已挂到任务链 ${out.traceId}${verification.verified ? '（GitHub 校验通过）' : `（未校验：${verification.reason ?? ''}）`}。等待人工验收：管理员在 /runs 或 /api/github-tasks/:traceId/approve 完成验收。`,

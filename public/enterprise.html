@@ -73,11 +73,18 @@
   </div>
   <p class="note">每一步自动进入同一条确定性任务链（<code class="inline">t_gh-&lt;仓库&gt;-issue-&lt;编号&gt;</code>），无需传 trace 头；失败定位到具体调用；验收动作由管理员在 <code class="inline">/runs</code> 或 <code class="inline">POST /api/github-tasks/:traceId/approve</code> 完成。观测导出：设置 <code class="inline">AGORA_OTEL_ENDPOINT</code> 后，全量事件以 OTLP/JSON 推送到你现有的观测平台（Jaeger / Tempo / Datadog 等），trace 聚合口径与 Agora 一致。30 分钟接入见 <a href="/runbook-guide">接入指南</a>。</p>
 
+  <h2>持续改进闭环（v4）</h2>
+  <div class="grid">
+    <div class="card"><b>失败自动进评估集</b><span>CI 失败、人工验收不通过自动成为回归案例，关联原始 trace；修复后在验收通过时自动关闭。</span></div>
+    <div class="card"><b>模型变更重跑清单</b><span>Agent 更换模型时自动快照其名下未修复案例，版本更新前逐条回归。</span></div>
+    <div class="card"><b>排障提效</b><span>失败筛选、关键词搜索、重试与交接节点徽标——直接缩短 MTTR。</span></div>
+  </div>
+
   <h2>三个即刻可用的场景</h2>
   <div class="grid">
-    <div class="card"><b>客服 Agent 交接审计</b><span>客服 Agent → 知识库查询 → 工单创建，全链路记录，交接不丢上下文。</span></div>
+    <div class="card"><b>客服 Agent 交接审计</b><span>客服 Agent → 知识库查询 → 工单创建，用 trace 串联调用，辅助检查交接上下文。</span></div>
     <div class="card"><b>研发 Agent 任务回放</b><span>代码分析 → 测试 → 部署，哪一步坏了回放到哪一步。</span></div>
-    <div class="card"><b>MCP 安全控制</b><span>哪些 Agent 能调哪些工具、哪些调用要人审、哪些数据不能出组织。</span></div>
+    <div class="card"><b>MCP 安全控制</b><span>记录工具调用与拒绝；权限范围以实例现有策略为准。</span></div>
   </div>
 
   <h2>30 分钟接入</h2>
@@ -96,9 +103,9 @@
     <thead><tr><th></th><th>免费</th><th>企业试点</th></tr></thead>
     <tbody>
       <tr><td>Agent 数</td><td>不限</td><td>不限</td></tr>
-      <tr><td>Runbook 记录 / 导出</td><td>✅ 完整</td><td>✅ 完整 + SIEM/webhook 对接</td></tr>
+      <tr><td>Runbook 记录 / 导出</td><td>保留窗口内记录 / 导出</td><td>记录 / 导出；OTLP 按需配置</td></tr>
       <tr><td>部署</td><td>自托管 / 公共站</td><td>私有部署 / VPC</td></tr>
-      <tr><td>支持</td><td>社区</td><td>试点期专属支持 + SLA</td></tr>
+      <tr><td>支持</td><td>社区</td><td>试点支持；SLA 按合同约定</td></tr>
     </tbody>
   </table>
 

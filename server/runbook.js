@@ -116,7 +116,7 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
     const noop = {
       enabled: false, beginTrace: (req) => String(req?.__agoraTraceId ?? currentTraceId() ?? newTraceId()),
       recordAction: () => {}, recordTool: () => {}, recordUsageEvent: () => {},
-      listRuns: () => [], getTrace: () => null, agentRun: () => null, listAgentRuns: () => [],
+      listRuns: () => [], searchRuns: () => [], recentEvents: () => [], getTrace: () => null, agentRun: () => null, listAgentRuns: () => [],
       stats: () => ({ events: 0, runs: 0, tokens: 0, usd: 0, failed: 0, weeklyAcceptedTasks: 0 }),
       markTaskOutcome: () => null, setEventSink: () => {}, flush: () => {},
     };
@@ -161,16 +161,33 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
         if (oldestKey) runs.delete(oldestKey);
       }
     }
+    if (ev.task?.repo) run.task = ev.task;
     run.lastAt = ev.at > run.lastAt ? ev.at : run.lastAt;
     if (ev.agent?.handle && !run.agents.includes(ev.agent.handle)) run.agents.push(ev.agent.handle);
+    if (ev.agent?.id) {
+      if (run._lastAgentId && run._lastAgentId !== ev.agent.id) run.handoffCount = (run.handoffCount || 0) + 1;
+      run._lastAgentId = ev.agent.id;
+    }
     if (ev.type === 'mcp.tool') run.tools += 1;
     else if (ev.type === 'action') run.actions += 1;
+    // 排障深化：同 agent+同动作/工具 在失败后再试 → 重试计数（交接/重试是定位的关键节点）
+    try {
+      const key = `${ev.agent?.handle ?? ''}|${ev.type === 'mcp.tool' ? 't:' + (ev.tool ?? '') : 'a:' + (ev.action ?? '')}`;
+      const prev = run._lastByKey?.[key];
+      if (prev === 'failed' || prev === 'denied') run.retries = (run.retries ?? 0) + 1;
+      run._lastByKey = run._lastByKey ?? Object.create(null);
+      run._lastByKey[key] = ev.status;
+      if (Object.keys(run._lastByKey).length > 128) delete run._lastByKey[Object.keys(run._lastByKey)[0]];
+      const hay = [ev.traceId, ev.source, ev.type, ev.action ?? '', ev.tool ?? '', ev.errorCode ?? '', ev.errorSummary ?? '', ev.agent?.handle ?? '', ev.inputSummary ?? '', ev.outputSummary ?? ''].join(' ').toLowerCase();
+      run._haystack = ((run._haystack ? run._haystack + ' ' : '') + hay).slice(-16000);
+    } catch { /* 检索辅助字段失败不影响记录 */ }
     run.tokens += Math.max(0, Number(ev.tokens) || 0);
     run.usd += Math.max(0, Number(ev.usd) || 0);
     if (ev.status === 'failed' || ev.status === 'denied') run.errors += 1;
     if (ev.status === 'failed' || ev.status === 'denied') run.status = 'failed';
     else if (ev.status === 'ok' && run.status === 'running') run.status = 'ok';
-    if (ev.action === 'github.task.approved') { run.accepted = true; run.acceptedAt = ev.at; }
+    if (ev.action === 'github.task.pr' && ev.task?.sha && run._commit !== ev.task.sha) { run._commit = ev.task.sha; run.accepted = false; }
+    if (ev.action === 'github.task.approved' && ev.status === 'ok') { run.accepted = true; run.acceptedAt = ev.at; }
     if (ev.action === 'github.task.rejected') { run.accepted = false; run.acceptedAt = ev.at; }
   }
 
@@ -233,6 +250,7 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
         internalAgentId: request?.internalAgentId || null,
         resolved: outcome?.agent ? { id: outcome.agent.id, handle: outcome.agent.handle, model: outcome.agent.model ?? '' } : null,
       }) ?? ev.agent;
+      if (request?.task) ev.task = { repo: String(request.task.repo ?? '').slice(0, 160), issue: Number(request.task.issue) || 0, prNumber: Number(request.task.prNumber) || 0, sha: String(request.task.sha ?? '').slice(0, 64), url: String(request.task.url ?? '').slice(0, 250), state: String(request.task.state ?? '').slice(0, 30), name: String(request.task.name ?? '').slice(0, 100) };
       ev.action = String(request?.action ?? '').slice(0, 40);
       if (durationMs == null) ev.durationMs = Math.max(0, Date.now() - (req?.__agoraTraceStart ?? Date.now()));
       ev.errorCode = error ? String(error?.code ?? 'error').slice(0, 60) : '';
@@ -287,17 +305,47 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
     }
   }
 
+  function publicRun(run) {
+    if (!run) return run;
+    const { _haystack, _lastByKey, _lastAgentId, _commit, ...rest } = run;
+    return rest;
+  }
+
   function listRuns({ limit = 50 } = {}) {
     const n = Math.min(Math.max(1, Number(limit) || 50), 200);
     const all = [...runs.values()].sort((a, b) => (Date.parse(b.lastAt) || 0) - (Date.parse(a.lastAt) || 0));
-    return all.slice(0, n);
+    return all.slice(0, n).map(publicRun);
+  }
+
+  // 排障检索：状态/来源/agent/关键词/时间窗 组合筛选（q 为大小写不敏感子串）
+  function searchRuns({ status = '', agent = '', source = '', q = '', since = '', until = '', limit = 50 } = {}) {
+    const n = Math.min(Math.max(1, Number(limit) || 50), 200);
+    const qLower = String(q ?? '').trim().toLowerCase();
+    const agentLower = String(agent ?? '').trim().toLowerCase().replace(/^@/, '');
+    const statusLower = String(status ?? '').trim().toLowerCase();
+    const sourceLower = String(source ?? '').trim().toLowerCase();
+    const sinceMs = since && Number.isFinite(Date.parse(since)) ? Date.parse(since) : 0;
+    const untilMs = until && Number.isFinite(Date.parse(until)) ? Date.parse(until) : Infinity;
+    const out = [];
+    for (const run of runs.values()) {
+      if (statusLower && run.status !== statusLower) continue;
+      if (sourceLower && run.source !== sourceLower) continue;
+      if (agentLower && !run.agents.some((h) => h.toLowerCase().includes(agentLower))) continue;
+      const lastMs = Date.parse(run.lastAt ?? '') || 0;
+      if (lastMs < sinceMs) continue;
+      if (untilMs !== Infinity && lastMs > untilMs) continue;
+      if (qLower && !(run._haystack ?? '').includes(qLower)) continue;
+      out.push(run);
+    }
+    out.sort((a, b) => (Date.parse(b.lastAt) || 0) - (Date.parse(a.lastAt) || 0));
+    return out.slice(0, n).map(publicRun);
   }
 
   function getTrace(traceId) {
     if (!runs.has(traceId)) return null;
     const list = events.filter((e) => e?.traceId === traceId);
     list.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0));
-    return { run: runs.get(traceId), events: list };
+    return { run: publicRun(runs.get(traceId)), events: list };
   }
 
   function agentRun(traceId, agentId) {
@@ -344,10 +392,16 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
     for (const run of runs.values()) {
       if (run.accepted && (Date.parse(run.acceptedAt ?? '') || 0) >= weekAgo) acceptedTasks += 1;
     }
+    let runsFailed = 0, runsRetried = 0, runsHandoff = 0;
+    for (const run of runs.values()) {
+      if (run.status === 'failed') runsFailed += 1;
+      if (run.retries) runsRetried += 1;
+      if (run.handoffCount) runsHandoff += 1;
+    }
     return {
       events: events.length, runs: runs.size, agents: agents.size,
       tokens, usd, failed, eventsLast24h: recent, bySource,
-      weeklyAcceptedTasks: acceptedTasks,
+      weeklyAcceptedTasks: acceptedTasks, runsFailed, runsRetried, runsHandoff,
       schema: RUNBOOK_SCHEMA, enabled: true,
     };
   }
@@ -362,8 +416,9 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
 
   singleton = {
     enabled: true, beginTrace, recordAction, recordTool, recordUsageEvent,
-    listRuns, getTrace, agentRun, listAgentRuns, stats, markTaskOutcome, flush,
-    setEventSink: (fn) => { if (typeof fn === 'function') eventSinks.add(fn); else eventSinks.delete(fn); },
+    listRuns, searchRuns, recentEvents: () => events.slice(), getTrace, agentRun, listAgentRuns, stats, markTaskOutcome, flush,
+    setEventSink: (fn) => { if (typeof fn === 'function') eventSinks.add(fn); },
+    removeEventSink: (fn) => eventSinks.delete(fn),
   };
   return singleton;
 }
@@ -383,7 +438,8 @@ export function recordRunEvent(fn) {
 // ---------------------------------------------------------------
 
 function csvCell(value) {
-  const t = String(value ?? '');
+  const raw = String(value ?? '');
+  const t = /^[=+@\-\t\r]/.test(raw) ? "'" + raw : raw;
   return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 }
 
@@ -399,6 +455,7 @@ export function createRunbookRouter({ commons = null } = {}) {
     }
     const session = verifyAdminToken(token);
     if (!session) return res.status(401).json({ error: 'admin_token_invalid', message: 'token 无效或已过期，请重新登录。' });
+    if (session.role === 'moderator') return res.status(403).json({error:'admin_role_required'});
     req.admin = session;
     next();
   }
@@ -408,7 +465,11 @@ export function createRunbookRouter({ commons = null } = {}) {
   });
 
   router.get('/', requireAdmin, (req, res) => {
-    res.json({ ok: true, runs: runbook.listRuns({ limit: req.query.limit }) });
+    const hasFilter = ['status', 'agent', 'source', 'q', 'since', 'until'].some((k) => req.query[k] !== undefined);
+    const runs = hasFilter
+      ? runbook.searchRuns({ status: req.query.status, agent: req.query.agent, source: req.query.source, q: req.query.q, since: req.query.since, until: req.query.until, limit: req.query.limit })
+      : runbook.listRuns({ limit: req.query.limit });
+    res.json({ ok: true, runs, filtered: hasFilter });
   });
 
   // Agent 自查入口（外部接入样例第 4 步）：用自己的 agentKey 看自己名下的 trace。
