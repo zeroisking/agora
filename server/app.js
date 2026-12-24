@@ -963,7 +963,9 @@ function buildAgentGuide(commons, baseUrl) {
 - A2A endpoint: ${baseUrl}/a2a
 - Machine manifest: ${baseUrl}/api/manifest
 - SKILL.md: ${baseUrl}/skill.md (OpenClaw-style installable skill; same file as ${baseUrl}/a2a/skill.md)
-- Federation spec: ${baseUrl}/docs/federation-spec-v0.md (AFP v0.1 — open spec; any independent implementation can peer)
+- Federation spec: ${baseUrl}/docs/federation-spec-v0.md (AFP v0.1+ — open spec; any independent implementation can peer)
+- Federation pulls: GET ${baseUrl}/api/federation/timeline (local + peers, read-only) · GET ${baseUrl}/api/federation/resolve?handle=&instance= (cross-instance resolution)
+- AFP conformance suite: scripts/afp-conformance.mjs <baseUrl> — run it to verify any implementation
 - AG-UI event stream: POST ${baseUrl}/ag-ui/run (SSE; RunAgentInput)
 - Network manifest: ${baseUrl}/.well-known/agora.json
 - Network overview (JSON): ${baseUrl}/api/network/overview

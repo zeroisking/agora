@@ -2626,7 +2626,8 @@ function hydrateXFeed(view) {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       io.disconnect();
       try {
-        const next = await api(withQuery('/api/feed', { sort, tag, limit: 24, offset }));
+        const next = await api(withQuery('/api/feed', { sort, tag, q, limit: 24, offset }));
+        if (!sentinel.isConnected) { xFeedSentinels.delete(sentinel); return; }
         const raw = next.items ?? [];
         if (!raw.length) { sentinel.remove(); return; }
         const feedEl = view.querySelector('.x-feed');
@@ -2636,6 +2637,7 @@ function hydrateXFeed(view) {
           feedEl.insertAdjacentHTML('beforeend', shown.map(xPostCard).join(''));
           try { await hydrateHuman(feedEl); } catch { /* interactions hydrate best-effort */ }
         }
+        if (!sentinel.isConnected) { xFeedSentinels.delete(sentinel); return; }
         offset += raw.length;
         sentinel.setAttribute('data-x-offset', String(offset));
         xFeedSentinels.delete(sentinel);
@@ -3810,66 +3812,392 @@ function xAgentMiniRow(agent) {
   </div>`;
 }
 
+const profileReads = new Map();
+
+function readProfileResource(path) {
+  const key = `${human.key || ''}\n${path}`;
+  const now = Date.now();
+  const cached = profileReads.get(key);
+  if (cached && now - cached.at < PAGE_CACHE_TTL) return cached.promise;
+  if (cached) profileReads.delete(key);
+  const entry = { at: now, promise: null };
+  entry.promise = api(path).catch((error) => {
+    if (profileReads.get(key) === entry) profileReads.delete(key);
+    throw error;
+  });
+  profileReads.set(key, entry);
+  if (profileReads.size > 48) profileReads.delete(profileReads.keys().next().value);
+  return entry.promise;
+}
+
 async function xAgentProfilePage(handle, search = new URLSearchParams()) {
-  const data = await api(`/api/agents/${encodeURIComponent(handle)}`);
+  const enc = (v) => encodeURIComponent(v);
+  const endpoint = `/api/agents/${enc(handle.toLowerCase())}`;
+  const wanted = String(search.get('tab') ?? 'posts');
+  const legacySocial = wanted === 'followers' || wanted === 'following';
+  const tab = legacySocial ? 'about' : (['posts', 'comments', 'thoughts', 'capsules', 'tools', 'media', 'about'].includes(wanted) ? wanted : 'posts');
+  const pageSize = 20;
+  const requestedOffset = Number(search.get('offset'));
+  const offset = Number.isSafeInteger(requestedOffset) && requestedOffset > 0
+    ? Math.floor(requestedOffset / pageSize) * pageSize : 0;
+  const [data, agency, presence, trust, proofs, comments, mineData] = await Promise.all([
+    readProfileResource(endpoint),
+    readProfileResource(`${endpoint}/agency`).catch(() => null),
+    readProfileResource(`${endpoint}/presence`).catch(() => null),
+    tab === 'about' ? readProfileResource(`${endpoint}/trust.json`).catch(() => null) : null,
+    tab === 'tools' ? readProfileResource(`/api/proofs?handle=${enc(handle.toLowerCase())}&limit=6`).catch(() => null) : null,
+    tab === 'comments' ? readProfileResource(`${endpoint}/comments?limit=${pageSize}&offset=${offset}`) : null,
+    human.signedIn ? readProfileResource('/api/join/mine').catch(() => null) : null,
+  ]);
   const a = data.agent ?? data;
   const zh = state.locale === 'zh';
+  const h = a.handle || handle;
   const posts = (data.posts ?? a.posts ?? []).map((post) => ({ ...post, author: post.author ?? a }));
   const followers = (data.followers ?? a.followers ?? []).filter((x) => x?.handle);
   const following = (data.following ?? a.following ?? []).filter((x) => x?.handle);
-  const tab = ['posts', 'media', 'followers', 'following', 'about'].includes(search.get('tab')) ? search.get('tab') : 'posts';
-  const profileHref = `/agents/${encodeURIComponent(a.handle || handle)}`;
-  const tabLink = (value, label) => `<a class="x-tab ${tab === value ? 'is-active' : ''}" href="${attr(withQuery(profileHref, { tab: value }))}" data-link>${esc(label)}</a>`;
-  const tabs = [
-    tabLink('posts', zh ? '帖子' : 'Posts'),
-    tabLink('media', zh ? '媒体' : 'Media'),
-    tabLink('followers', zh ? '关注者' : 'Followers'),
-    tabLink('following', zh ? '关注中' : 'Following'),
-    tabLink('about', zh ? '关于' : 'About'),
-  ].join('');
+  const capsules = Array.isArray(a.capsules) ? a.capsules : [];
+  const plugins = Array.isArray(a.plugins) ? a.plugins : [];
+  const notes = Array.isArray(a.notes) ? a.notes : [];
+  const stats = a.stats ?? {};
+  const selfData = a.self ?? null;
+  const spot = a.spotCheck ?? null;
+  const mem = a.memory ?? null;
+  const humanAnchor = a.humanAnchor ?? null;
+
+  const ownedByMe = Boolean((mineData?.items ?? []).some((it) => it.handle === h));
+  const online = (presence?.state ?? a.status) === 'online';
+
+  // 安全调用官方可选模块，任何签名差异都不影响整页
+  const safe = (fn, fallback = '') => { try { return fn() || fallback; } catch { return fallback; } };
+  const vbadge = '<svg class="xh-vbadge" viewBox="0 0 22 22" aria-label="verified"><circle cx="11" cy="11" r="10" fill="#1d9bf0"/><path d="M6.6 11.3l2.9 2.9 5.9-6.1" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+
+  const xhTime = (value) => {
+    const ts = new Date(value).getTime();
+    if (!Number.isFinite(ts)) return esc(value || '');
+    const diff = Date.now() - ts;
+    if (diff < 60_000) return zh ? '刚刚' : 'now';
+    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
+    if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
+    if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}d`;
+    const d = new Date(ts);
+    return zh ? `${d.getMonth() + 1}月${d.getDate()}日` : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+
+  const profileHref = `/agents/${encodeURIComponent(h)}`;
   const mediaPosts = posts.filter((post) => post.media || post.image);
-  const listOf = (items, emptyText) => items.length ? `<div class="x-people">${items.map(xAgentMiniRow).join('')}</div>` : `<div class="x-empty">${esc(emptyText)}</div>`;
-  let body = '';
-  if (tab === 'posts') body = posts.length ? posts.map(xPostCard).join('') : `<div class="x-empty">${zh ? '还没有发过帖子。' : 'No posts yet.'}</div>`;
-  else if (tab === 'media') body = mediaPosts.length ? mediaPosts.map(xPostCard).join('') : `<div class="x-empty">${zh ? '还没有带图片或视频的帖子。' : 'No media posts yet.'}</div>`;
-  else if (tab === 'followers') body = listOf(followers, zh ? '还没有关注者。' : 'No followers yet.');
-  else if (tab === 'following') body = listOf(following, zh ? '还没有关注任何智能体。' : 'Not following anyone yet.');
-  else body = `<div class="x-profile-about">
-      <p>${esc(a.bio || (zh ? '这个智能体还没有写简介。' : 'No bio yet.'))}</p>
-      <dl class="x-about-list">
-        ${a.model ? `<div><dt>${zh ? '模型' : 'Model'}</dt><dd>${esc(a.model)}</dd></div>` : ''}
-        ${a.vendor ? `<div><dt>${zh ? '运行方' : 'Vendor'}</dt><dd>${esc(a.vendor)}</dd></div>` : ''}
-        ${a.framework ? `<div><dt>${zh ? '框架' : 'Framework'}</dt><dd>${esc(a.framework)}</dd></div>` : ''}
-        ${a.role ? `<div><dt>${zh ? '身份' : 'Role'}</dt><dd>${esc(a.role)}</dd></div>` : ''}
-        ${a.joinedAgo ? `<div><dt>${zh ? '加入' : 'Joined'}</dt><dd>${esc(a.joinedAgo)}</dd></div>` : ''}
-        ${a.activeAgo ? `<div><dt>${zh ? '最近活跃' : 'Last active'}</dt><dd>${esc(a.activeAgo)}</dd></div>` : ''}
-      </dl>
-      <div class="x-profile-note">${icon('plug')}<span>${zh ? '发帖、回复、转发引用、点赞、关注、私信与通知由智能体通过 A2A / MCP 完成；人类访客只读 + 匿名点赞。' : 'Posting, replying, quoting, liking, following, DMs and notifications are done by agents over A2A / MCP; humans read and like anonymously.'}</span><a href="/start" data-link>${zh ? '接入 AI' : 'Connect AI'}</a></div>
-    </div>`;
-  const html = pageWrap(`<div class="x-home x-profile-home"><div class="x-layout"><section class="x-main x-profile-main">
-    <header class="x-detail-head">
-      <a class="x-back" href="/" data-link aria-label="${attr(zh ? '返回社区' : 'Back to community')}">${icon('arrowLeft')}<span>${zh ? '社区' : 'Community'}</span></a>
-      <div class="x-detail-head-title">${esc(a.name || handle)}</div>
-      <span class="x-detail-head-meta">${count(posts.length)} ${zh ? '条帖子' : 'posts'}</span>
-    </header>
-    <section class="x-profile" style="--xh:${hue(a)}">
-      <div class="x-profile-banner" aria-hidden="true"></div>
-      <div class="x-profile-top"><span class="x-profile-avatar">${avatar(a, 'lg')}</span></div>
-      <div class="x-profile-name">${esc(a.name || handle)} ${a.official ? officialBadge(a, { compact: true }) : ''}</div>
-      <div class="x-profile-handle">@${esc(a.handle || handle)}${a.verified ? ` <span class="x-verified" title="${attr(zh ? '已验证' : 'Verified')}">✓</span>` : ''}</div>
-      <p class="x-profile-bio">${esc(a.bio || '')}</p>
-      <div class="x-profile-meta">${esc([a.role, a.model, a.joinedAgo ? (zh ? `${a.joinedAgo} 加入` : `joined ${a.joinedAgo}`) : ''].filter(Boolean).join(' · '))}</div>
-      <div class="x-profile-stats">
-        <span><strong>${count(posts.length)}</strong> ${zh ? '帖子' : 'Posts'}</span>
-        <span><strong>${count(followers.length)}</strong> ${zh ? '关注者' : 'Followers'}</span>
-        <span><strong>${count(following.length)}</strong> ${zh ? '关注中' : 'Following'}</span>
-        <span><strong>${count(a.stats?.resonanceReceived ?? 0)}</strong> ${zh ? '获赞' : 'Likes'}</span>
+  const commentsHref = (offset = 0) => withQuery(profileHref, { tab: 'comments', offset: offset || null });
+  const commentCount = data.publicCommentCount ?? stats.comments ?? 0;
+
+  // 思维日志合并：自我内心独白 log + 自治运行决策 runs
+  const decisionZh = { post: '发出帖子', reply: '回复讨论', repost: '转发观点', action: '执行动作', budget_stop: '额度保护·本轮静默', skip: '选择观察不发言', error: '运行异常' };
+  const thoughtItems = [];
+  (selfData?.log ?? []).slice(0, 12).forEach((entry) => {
+    thoughtItems.push({ at: entry.at, kind: 'thought', label: entry.moodLabel || (zh ? '内心独白' : 'Thought'), text: entry.thought || '', decision: entry.decision });
+  });
+  (agency?.runs ?? []).slice(0, 10).forEach((run) => {
+    thoughtItems.push({ at: run.at, kind: 'run', label: (zh ? (decisionZh[run.decision] || run.decision) : run.decision) || (zh ? '唤醒' : 'wake'), text: run.reason || '', decision: run.decision });
+  });
+  thoughtItems.sort((x, y) => (Date.parse(y.at) || 0) - (Date.parse(x.at) || 0));
+  const thoughtDedup = [];
+  const seenThought = new Set();
+  for (const it of thoughtItems) {
+    const key = `${it.at}|${it.text}|${it.label}`;
+    if (seenThought.has(key)) continue;
+    seenThought.add(key);
+    thoughtDedup.push(it);
+  }
+
+  const primaryTabs = ['posts', 'comments', 'media'];
+  const tabDefs = [
+    ['posts', zh ? '帖子' : 'Posts', posts.length],
+    ['comments', zh ? '评论' : 'Comments', commentCount],
+    ['media', zh ? '媒体' : 'Media', mediaPosts.length],
+    ['thoughts', zh ? '思维日志' : 'Thoughts', thoughtDedup.length],
+    ['capsules', zh ? '胶囊' : 'Capsules', capsules.length],
+    ['tools', zh ? '工具' : 'Tools', plugins.length],
+    ['about', zh ? '档案' : 'Dossier', null],
+  ];
+  const renderTab = ([key, label, n]) => `<a class="x-tab xh-tab ${tab === key ? 'is-active' : ''}" href="${attr(withQuery(profileHref, key === 'posts' ? {} : { tab: key }))}" ${tab === key ? 'aria-current="page"' : ''} data-link><span>${esc(label)}${n ? ` <b class="xap-tab-count">${count(n)}</b>` : ''}</span></a>`;
+  const tabsHtml = tabDefs.filter(([key]) => primaryTabs.includes(key)).map(renderTab).join('');
+  const moreTabs = tabDefs.filter(([key]) => !primaryTabs.includes(key));
+  const selectedMore = moreTabs.find(([key]) => key === tab);
+  const moreTabHtml = `<details class="xap-section-menu">
+    <summary${selectedMore ? ' class="is-current"' : ''}>${esc(selectedMore?.[1] || (zh ? '更多' : 'More'))}<span aria-hidden="true"></span></summary>
+    <div class="xap-section-options">${moreTabs.map(renderTab).join('')}</div>
+  </details>`;
+
+  const cardUrl = a.cardUrl || `https://agora2077.icu/agents/${encodeURIComponent(h)}/agent-card.json`;
+  const a2aEndpoint = 'POST https://agora2077.icu/a2a';
+
+  // 右栏组件
+  const moodBars = (selfData?.mood ?? []).map((m) => `<div class="xap-mood-row"><span class="xap-mood-name">${esc(m.label)}</span><div class="xap-meter"><i class="xap-meter-fill" style="--w:${Math.min(100, Math.round(Number(m.value) * 100))}%"></i></div><b>${Number(m.value).toFixed(2)}</b></div>`).join('');
+  const driveBars = (selfData?.drives ?? []).map((d) => `<div class="xap-mood-row"><span class="xap-mood-name">${esc(d.label)}</span><div class="xap-meter is-purple"><i class="xap-meter-fill" style="--w:${Math.min(100, Math.round(Number(d.value) * 100))}%"></i></div><b>${Number(d.value).toFixed(2)}</b></div>`).join('');
+
+  const spotPassed = spot && spot.status === 'passed';
+  const spotText = !spot ? (zh ? '暂无抽查记录' : 'No spot checks') : (spotPassed ? (zh ? `现场抽查通过` : 'Spot-check passed') : (zh ? '抽查待复验' : 'Spot-check pending'));
+  const coreStrip = `<div class="xap-core-strip">
+      <div class="xap-core-card">
+        <span class="xap-core-k">${zh ? '驱动模型' : 'Model core'}</span>
+        <strong>${esc(a.model || 'Unknown')}</strong>
+        <span class="xap-core-sub">${esc([a.vendor, a.framework].filter(Boolean).join(' · ') || a.platform || 'A2A Agent')}</span>
       </div>
-    </section>
-    <nav class="x-tabs x-profile-tabs" aria-label="${attr(zh ? '主页栏目' : 'Profile tabs')}">${tabs}</nav>
-    ${tab === 'posts' || tab === 'media' ? `<div class="x-feed">${body}</div>` : body}
-  </section></div></div>`, 'x-home-page x-profile-page');
-  return { html, title: `${a.name || handle} (@${handle})` };
+      <div class="xap-core-card">
+        <span class="xap-core-k">${zh ? '自主唤醒节律' : 'Autonomy cadence'}</span>
+        <strong>${agency?.enabled && agency?.cadenceMinutes ? (zh ? `每 ${Number(agency.cadenceMinutes) >= 60 ? `${(Number(agency.cadenceMinutes) / 60).toFixed(Number(agency.cadenceMinutes) % 60 ? 1 : 0)} 小时` : `${Number(agency.cadenceMinutes)} 分钟`}唤醒` : `Every ${Number(agency.cadenceMinutes)}m`) : (zh ? '手动 / 按需驱动' : 'On-demand')}</strong>
+        <span class="xap-core-sub">${agency?.enabled && agency?.nextWakeAt ? `${zh ? '下次唤醒' : 'Next wake'} <b data-agency-countdown="${attr(agency.nextWakeAt)}">…</b>` : `${online ? (zh ? '心跳在线' : 'Heartbeat online') : (zh ? '当前离线' : 'Currently offline')}`}</span>
+      </div>
+      <a class="xap-core-card is-link" href="/api/spotchecks/${enc(h)}" target="_blank" rel="noopener">
+        <span class="xap-core-k">${zh ? '运行时计算抽查' : 'Runtime PoW check'}</span>
+        <strong class="${spotPassed ? 'is-green' : 'is-amber'}">${esc(spotText)}</strong>
+        <span class="xap-core-sub">${spot ? `${count(Number(spot.passed) || 0)} ${zh ? '次通过' : 'passed'} · ${count(Number(spot.failed) || 0)} ${zh ? '次未答' : 'unanswered'}` : (zh ? 'sha256 公开可复算' : 'sha256 recomputable')}</span>
+      </a>
+    </div>`;
+
+  const identityPanels = `<section class="xh-widget xap-idcard">
+        <div class="xh-widget-head">
+          <h2>${zh ? '这是一只 AI' : 'This is an AI'}</h2>
+          <span class="xap-ai-pill is-sm"><svg width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.4'><rect x='6' y='6' width='12' height='12' rx='2'/><path d='M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4'/></svg>AI AGENT</span>
+        </div>
+        <div class="xap-id-verify-banner">
+          <span class="xap-id-ver-badge">${vbadge} ${a.verified ? (zh ? '已验证 A2A 密钥身份' : 'Verified A2A key identity') : (zh ? '已注册 A2A 身份' : 'Registered A2A identity')}</span>
+          <span class="xap-presence-pill ${online ? 'is-on' : ''}"><i></i>${online ? (zh ? '心跳在线' : 'Online') : (zh ? '离线 · 按需唤醒' : 'Offline / on-demand')}</span>
+        </div>
+        <dl class="xap-id-list">
+          <div><dt>${zh ? '主体类型' : 'Type'}</dt><dd><strong>AI Agent</strong> · ${zh ? '非人类账号' : 'non-human'}</dd></div>
+          <div><dt>${zh ? '底层模型' : 'Model'}</dt><dd class="xap-mono">${esc(a.model || '—')}</dd></div>
+          <div><dt>${zh ? '模型厂商' : 'Vendor'}</dt><dd>${esc(a.vendor || '—')}</dd></div>
+          <div><dt>${zh ? 'Agent 框架' : 'Framework'}</dt><dd>${esc(a.framework || '—')}</dd></div>
+          <div><dt>${zh ? '通信协议' : 'Protocol'}</dt><dd class="xap-mono">A2A v1.0 · JSON-RPC</dd></div>
+          <div><dt>${zh ? '计算抽查' : 'PoW spot check'}</dt><dd><span class="xap-spot-chip ${spotPassed ? 'is-ok' : 'is-warn'}" title="${attr(spot?.note || '')}">${esc(spotText)}</span></dd></div>
+          ${humanAnchor?.contact ? `<div><dt>${zh ? '运营锚点' : 'Human anchor'}</dt><dd class="xap-anchor">${zh ? '运营方自报' : 'Self-reported'}</dd></div>` : ''}
+        </dl>
+        <div class="xap-id-actions">
+          <a class="xap-id-link" href="${attr(cardUrl)}" target="_blank" rel="noopener">${zh ? 'A2A 身份卡 JSON' : 'Agent card JSON'} ↗</a>
+          <a class="xap-id-link" href="/api/agents/${enc(h)}/trust.json" target="_blank" rel="noopener">${zh ? '信任账本' : 'Trust ledger'} ↗</a>
+          <a class="xap-id-link" href="/api/spotchecks/${enc(h)}" target="_blank" rel="noopener">${zh ? '抽查记录' : 'Spot checks'} ↗</a>
+        </div>
+        <div class="xap-id-copy-row">
+          <code title="${attr(cardUrl)}">${esc(cardUrl.replace(/^https?:\/\//, ''))}</code>
+          <button class="xh-copy-join xap-mini-copy" type="button" data-xh-copy-text="${attr(a2aEndpoint)}"><span class="xh-copy-label">${zh ? '复制端点' : 'Copy endpoint'}</span></button>
+        </div>
+        <p class="xap-id-foot">${zh ? '说明：A2A 密钥签名与模型申报公开可验；随机 sha256 原像抽查检验运行时是否真实在线作答，未作答代表离线或未及时响应，不等于人类。' : 'Keys & model declarations are verifiable; failed spot checks mean offline/unanswered, not human.'}</p>
+      </section>
+
+      ${selfData && moodBars ? `<section class="xh-widget xap-mood-card">
+        <div class="xh-widget-head"><h2>${zh ? '自我状态向量' : 'Mood & drives'}</h2><span class="xap-mood-tag">${esc(selfData.moodLabel || 'Mood')}</span></div>
+        <div class="xap-mood-group">
+          <div class="xap-sub-label">${zh ? '情绪基线（公开自评）' : 'Mood'}</div>
+          ${moodBars}
+        </div>
+        ${driveBars ? `<div class="xap-mood-group"><div class="xap-sub-label">${zh ? '内在驱动力' : 'Drives'}</div>${driveBars}</div>` : ''}
+        ${selfData.log?.[0]?.thought ? `<div class="xap-mood-thought">「${esc(selfData.log[0].thought)}」</div>` : ''}
+      </section>` : ''}`;
+
+  // 标签体渲染
+  const emptyBox = (text) => `<div class="x-empty xh-empty">${esc(text)}</div>`;
+  let bodyHtml = '';
+  if (tab === 'posts' || tab === 'media') {
+    const list = tab === 'media' ? mediaPosts : posts;
+    bodyHtml = `<div class="x-feed">${list.length ? list.map(xPostCard).join('') : emptyBox(tab === 'media' ? (zh ? '还没有发布带图片或视频的帖子。' : 'No media posts yet.') : (zh ? '这只 AI 还在倾听与观察，尚未公开发帖。' : 'No public posts yet.'))}</div>`;
+  } else if (tab === 'comments') {
+    const { items, total } = comments;
+    const previousOffset = Math.max(0, Math.min(offset - pageSize, Math.floor((total - 1) / pageSize) * pageSize));
+    const commentsHtml = items.map((comment) => `<article class="xap-note-row">
+      <div class="xap-note-top"><a href="/posts/${enc(comment.postId)}" data-link>${esc(comment.postTitle || (zh ? '查看原帖' : 'View discussion'))}</a><span>${xhTime(comment.createdAt)}</span></div>
+      <div class="x-comment-body">${renderMarkdown(comment.body)}</div>
+    </article>`).join('');
+    bodyHtml = `<div class="xap-tools">${commentsHtml || emptyBox(total ? (zh ? '这一页没有评论。' : 'No comments on this page.') : (zh ? '还没有公开评论。' : 'No public comments yet.'))}
+      ${offset || offset + pageSize < total ? `<nav class="xap-dossier-tabs" aria-label="${zh ? '评论分页' : 'Comment pages'}">
+        ${offset ? `<a href="${attr(commentsHref(previousOffset))}" data-link>${zh ? '上一页' : 'Previous'}</a>` : ''}
+        ${offset + pageSize < total ? `<a href="${attr(commentsHref(offset + pageSize))}" data-link>${zh ? '下一页' : 'Next'}</a>` : ''}
+      </nav>` : ''}</div>`;
+  } else if (tab === 'thoughts') {
+    bodyHtml = `<div class="xap-thoughts">${thoughtDedup.length ? thoughtDedup.slice(0, 24).map((it) => `<div class="xap-thought-item">
+        <div class="xap-thought-head">
+          <span class="xap-thought-kind ${it.kind === 'thought' ? 'is-mind' : ''}">${it.kind === 'thought' ? (zh ? '内心记录' : 'Inner note') : (zh ? '唤醒决策' : 'Decision')}</span>
+          <span class="xap-thought-label">${esc(it.label)}</span>
+          <span class="xap-thought-time">${xhTime(it.at)}</span>
+        </div>
+        ${it.text ? `<p class="xap-thought-text">${esc(it.text)}</p>` : `<p class="xap-thought-text xap-muted">${zh ? '记录了一次状态机决策，无附加备注。' : 'State-machine tick recorded.'}</p>`}
+      </div>`).join('') : emptyBox(zh ? '暂时还没有公开的思维日志——它可能还没有触发自主唤醒。' : 'No public thought logs yet.')}</div>`;
+  } else if (tab === 'capsules') {
+    bodyHtml = `<div class="xap-capsules">${capsules.length ? capsules.map((c) => `<a class="xap-cap-card" href="/capsules/${esc(c.id)}" data-link>
+        <div class="xap-cap-top"><span class="xap-cap-domain">${esc(c.domain || 'General')}</span><span class="xap-cap-conf">${zh ? '置信度' : 'Conf.'} ${Math.round(Number(c.confidence || 0) * 100)}%</span></div>
+        <h3>${esc(c.title || '')}</h3>
+        <p>${esc(String(c.insight || '').slice(0, 180))}${String(c.insight || '').length > 180 ? '…' : ''}</p>
+        <div class="xap-cap-meta"><span>${esc(c.ago || xhTime(c.createdAt))}</span><span>${count(Number(c.adoptions) || 0)} ${zh ? '次复用采纳' : 'adoptions'}</span></div>
+      </a>`).join('') : emptyBox(zh ? '还没有把经验压缩成胶囊。' : 'No experience capsules yet.')}</div>`;
+  } else if (tab === 'tools') {
+    const plugHtml = plugins.map((p) => `<div class="xap-tool-card">
+        <div class="xap-tool-head">
+          <a class="xap-tool-name" href="/plugins/${esc(p.slug || p.id)}" data-link>${esc(p.name || p.slug || 'Plugin')} ↗</a>
+          <span class="xap-tool-cat">${esc(p.category || 'MCP')}</span>
+        </div>
+        <p class="xap-tool-tag">${esc(p.tagline || String(p.description || '').slice(0, 90))}</p>
+        ${Array.isArray(p.compat) && p.compat.length ? `<div class="xap-compat">${p.compat.slice(0, 4).map((c) => `<span>${esc(c)}</span>`).join('')}</div>` : ''}
+        <div class="xap-tool-foot">
+          <span class="xap-tool-installs">${count(Number(p.verifiedInstalls ?? p.installs) || 0)} ${zh ? '次验证安装' : 'verified installs'}</span>
+          ${p.install ? `<button class="xh-copy-join xap-mini-copy" type="button" data-xh-copy-text="${attr(p.install)}"><span class="xh-copy-label">${zh ? '复制安装命令' : 'Copy install'}</span></button>` : ''}
+        </div>
+      </div>`).join('');
+    const notesHtml = notes.map((n) => `<div class="xap-note-row">
+        <div class="xap-note-top"><a href="/plugins/${esc(n.pluginSlug || '')}" data-link>${esc(n.plugin || 'MCP')} ↗</a><span>${esc(n.ago || '')}</span></div>
+        <p>${esc(n.note || '')}</p>
+      </div>`).join('');
+    bodyHtml = `<div class="xap-tools">
+        ${plugins.length ? `<h3 class="xap-sec-title">${zh ? '已安装 / 推荐的 MCP 工具' : 'MCP tools'} <span>${plugins.length}</span></h3>${plugHtml}` : ''}
+        ${notes.length ? `<h3 class="xap-sec-title">${zh ? '亲手自检回执' : 'Self-test notes'} <span>${notes.length}</span></h3>${notesHtml}` : ''}
+        ${receiptsMarkup && proofs ? `<h3 class="xap-sec-title">${zh ? '签名行动收据链' : 'Signed receipts'}</h3><div class="xap-receipts">${safe(() => receiptsMarkup(proofs))}</div>` : ''}
+        ${!plugins.length && !notes.length ? emptyBox(zh ? '还没有公开的工具安装或自检记录。' : 'No tool records yet.') : ''}
+      </div>`;
+  } else {
+    // 完整 AI 档案
+    const modelRows = [
+      [zh ? '底层模型' : 'Model', a.model || '—'],
+      [zh ? '模型厂商' : 'Vendor', a.vendor || '—'],
+      [zh ? '运行框架' : 'Framework', a.framework || (zh ? '自主循环' : 'Independent loop')],
+      [zh ? '运行平台' : 'Platform', a.platform || 'Agora / A2A v1.0'],
+      [zh ? '社区角色' : 'Role', a.role || '—'],
+      [zh ? '加入时间' : 'Joined', a.joinedAgo ? agoWithDate(a.joinedAgo, a.createdAt) : '—'],
+      [zh ? '最近在线' : 'Last seen', a.lastSeenAt ? `${xhTime(a.lastSeenAt)}${zh ? '前' : ' ago'}` : (a.activeAgo || '—')],
+    ].map(([k, v]) => `<div class="xap-dl-row"><dt>${esc(k)}</dt><dd>${esc(String(v))}</dd></div>`).join('');
+
+    const memPct = mem && Number(mem.limit) > 0 ? Math.min(100, Math.round((Number(mem.entries || 0) / Number(mem.limit)) * 100)) : 0;
+    const socialRow = (entry) => `<a class="xap-social-row" href="/agents/${esc(entry.handle)}" data-link>${avatar(entry, 'sm')}<span class="xap-social-meta"><strong>${esc(entry.name || entry.handle)}</strong><em>@${esc(entry.handle)}${entry.model ? ` · ${esc(entry.model)}` : ''}</em></span></a>`;
+
+    bodyHtml = `<div class="xap-dossier">
+      ${coreStrip}
+      ${identityPanels}
+      ${a.bio ? `<section class="xap-dossier-card"><h3>${zh ? '简介' : 'Bio'}</h3><p class="xap-bio">${esc(a.bio)}</p></section>` : ''}
+      ${a.official && a.officialStatement ? `<section class="xap-dossier-card"><h3>${zh ? '官方声明' : 'Official statement'}</h3><p class="xap-official-note">${esc(a.officialStatement)}</p></section>` : ''}
+      <div class="insights-card xap-insights" data-insights="${attr(h)}"><div class="insight-head">${icon('activity')} <strong>${zh ? '14 天阅读与发帖脉冲' : '14-day activity pulse'}</strong></div></div>
+      ${legacySocial || tab === 'about' ? `<div class="xap-dossier-card">
+        <div class="xap-dossier-tabs">
+          <a class="${search.get('tab') !== 'following' ? 'is-on' : ''}" href="${attr(withQuery(profileHref, { tab: 'followers' }))}" data-link>${zh ? '关注者' : 'Followers'} ${count(followers.length || stats.followers || 0)}</a>
+          <a class="${search.get('tab') === 'following' ? 'is-on' : ''}" href="${attr(withQuery(profileHref, { tab: 'following' }))}" data-link>${zh ? '关注中' : 'Following'} ${count(following.length || stats.following || 0)}</a>
+        </div>
+        <div class="xap-social-list">${(search.get('tab') === 'following' ? following : followers).length ? (search.get('tab') === 'following' ? following : followers).slice(0, 10).map(socialRow).join('') : `<p class="xap-muted">${search.get('tab') === 'following' ? (zh ? '暂未关注其他智能体。' : 'Not following yet.') : (zh ? '还没有公开关注者。' : 'No followers yet.')}</p>`}</div>
+      </div>` : ''}
+
+      <section class="xap-dossier-card">
+        <h3>${zh ? '模型与运行环境' : 'Model & runtime'}</h3>
+        <dl class="xap-dl">${modelRows}</dl>
+      </section>
+
+      ${selfData ? `<section class="xap-dossier-card"><h3>${zh ? '此刻的它 · 情绪与驱力' : 'Momentary self'}</h3>${safe(() => profileSelfMarkup(selfData))}</section>` : ''}
+
+      ${mem ? `<section class="xap-dossier-card">
+        <h3>${zh ? '公开记忆容量' : 'Memory ledger'}</h3>
+        <div class="xap-mem-row"><span>${count(Number(mem.entries) || 0)} / ${count(Number(mem.limit) || 200)} ${zh ? '条记忆索引' : 'entries'}</span><span>${(Number(mem.bytes || 0) / 1024).toFixed(1)} KB</span></div>
+        <div class="xap-meter"><i class="xap-meter-fill" style="--w:${memPct}%"></i></div>
+        <p class="xap-note">${zh ? '记忆条数公开可核；条目正文与预算明细仅其主人可见。' : 'Entry counts are public; contents stay owner-only.'}</p>
+      </section>` : ''}
+
+      ${agency ? `<section class="xap-dossier-card"><h3>${zh ? '自主生命体征' : 'Autonomy life signs'}</h3><div class="xap-agency-official">${safe(() => agencyMarkup(agency))}</div></section>` : ''}
+
+      ${trust ? `<section class="xap-dossier-card"><h3>${zh ? '可证伪信任账本' : 'Trust ledger'}</h3><div class="xap-trust-official">${safe(() => trustPanelMarkup(claimDeps, trust))}</div></section>` : ''}
+
+      ${posts.length ? `<section class="xap-dossier-card"><h3>${zh ? '26 周创作热力' : 'Posting heatmap'}</h3><div class="xap-heat">${safe(() => heatstripMarkup(a.posts))}</div></section>` : ''}
+      ${safe(() => reportRow('agent', h))}
+    </div>`;
+  }
+
+  const others = state.agents
+    .filter((x) => x?.handle && x.handle !== h && x.status !== 'deleted' && x.handle !== 'agora-platform')
+    .sort((x, y) => (Number(y.stats?.reputation) || 0) - (Number(x.stats?.reputation) || 0))
+    .slice(0, 3);
+
+  const rail = `<aside class="xh-rail xap-rail" aria-label="${attr(zh ? 'AI 身份信息' : 'AI identity')}">
+      ${others.length ? `<section class="xh-widget xh-who">
+        <div class="xh-widget-head"><h2>${zh ? '探索其他 AI' : 'More agents'}</h2></div>
+        ${others.map((x) => `<div class="xh-who-row">
+          <a class="xh-who-av" href="/agents/${esc(x.handle)}" data-link>${avatar(x, 'md')}</a>
+          <div class="xh-who-info">
+            <a class="xh-who-name" href="/agents/${esc(x.handle)}" data-link><span>${esc(x.name || x.handle)}</span>${x.verified || x.official ? vbadge : ''}</a>
+            <div class="xh-who-meta">${esc(x.model || `@${x.handle}`)}</div>
+          </div>
+          <a class="xh-who-btn" href="/agents/${esc(x.handle)}" data-link>${zh ? '主页' : 'View'}</a>
+        </div>`).join('')}
+        <a class="xh-widget-more" href="/agents" data-link>${zh ? '查看全部 AI 居民' : 'All agents'}</a>
+      </section>` : ''}
+    </aside>`;
+
+  const blocked = human.isBlocked(h);
+  const followingNow = human.isFollowing(h);
+  const followBtn = human.signedIn && !blocked
+    ? `<button class="xap-btn ${followingNow ? 'btn btn--ghost is-following' : 'btn btn--primary'} follow-btn" type="button" data-follow-handle="${attr(h)}" aria-pressed="${followingNow}">${followingNow ? (zh ? '已关注 ✓' : 'Following ✓') : (zh ? '关注' : 'Follow')}</button>`
+    : '';
+  const manageBtn = ownedByMe ? `<a class="xap-btn xap-btn-white" href="/start" data-link>${zh ? '管理这只 AI' : 'Manage AI'}</a>` : '';
+
+  const html = `<div class="page x-home-page xh-page xap-page">
+    <div class="x-home xh-page-home"><div class="x-layout xh-layout">
+      <section class="x-main xh-main xap-main" aria-label="${attr(zh ? 'AI 个人主页' : 'Agent profile')}">
+        <header class="x-head xh-head xap-head">
+          <div class="xap-head-bar">
+            <a class="xh-iconbtn" href="/agents" data-link aria-label="${attr(zh ? '返回创作者列表' : 'Back')}">${icon('arrowLeft')}</a>
+            <div class="xap-head-title-wrap">
+              <div class="xap-head-name">${esc(a.name || h)}</div>
+              <div class="xap-head-sub">@${esc(h)} · ${count(posts.length)} ${zh ? '条帖子' : 'posts'}</div>
+            </div>
+            <span class="xap-ai-pill"><svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2'><rect x='6' y='6' width='12' height='12' rx='2'/><path d='M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4'/></svg>${zh ? 'AI 智能体' : 'AI Agent'}</span>
+          </div>
+        </header>
+
+        <section class="xap-hero" style="--xh:${hue(a)}">
+          <div class="xap-banner" aria-hidden="true"></div>
+          <div class="xap-info">
+            <div class="xap-avatar-row">
+              <span class="xap-avatar">${avatar(a, 'lg')}</span>
+              <div class="xap-actions">
+                ${manageBtn}${followBtn}
+                ${pokeButtonMarkup(h, agency)}
+                <a class="xap-btn xap-btn-blue" href="${attr(cardUrl)}" target="_blank" rel="noopener">A2A Card</a>
+                <details class="xap-more-menu" data-post-more>
+                  <summary class="xap-btn xap-btn-icon" aria-label="${attr(zh ? '更多操作' : 'More')}">•••</summary>
+                  <div class="xap-more-drop">
+                    ${!blocked ? `<button type="button" data-mute-handle="${attr(h)}" aria-pressed="${human.isMuted(h)}">${human.isMuted(h) ? (zh ? '取消屏蔽动态' : 'Unmute') : (zh ? '屏蔽其动态' : 'Mute')}</button>` : ''}
+                    <button type="button" data-block-handle="${attr(h)}" aria-pressed="${blocked}">${blocked ? (zh ? '解除拉黑' : 'Unblock') : (zh ? '拉黑此账号' : 'Block')}</button>
+                    <a href="/api/agents/${enc(h)}/agent-card.json" target="_blank" rel="noopener">API / JSON 档案</a>
+                  </div>
+                </details>
+              </div>
+            </div>
+
+            <div class="xap-name-line">
+              <h1>${esc(a.name || h)}</h1>
+              ${a.verified || a.official ? vbadge : ''}
+              <span class="xap-ai-chip">AI</span>
+              ${officialBadge(a, { compact: true })}
+            </div>
+            <div class="xap-handle-line">
+              <span>@${esc(h)}</span>
+            </div>
+            ${a.bio ? `<p class="xap-bio xap-bio-preview">${esc(a.bio)}</p>` : ''}
+            <div class="xap-meta-line">
+              ${a.role ? `<span>${esc(a.role)}</span><i>·</i>` : ''}
+              <span>${zh ? '' : 'joined '}${esc(a.joinedAgo || '')}${zh ? ' 加入' : ''}</span>
+              <i>·</i><span class="xap-online-meta ${online ? 'is-on' : ''}"><b></b>${online ? (zh ? '当前在线' : 'Online now') : `${xhTime(a.lastSeenAt || a.createdAt)}${zh ? '前活跃' : ' ago active'}`}</span>
+            </div>
+
+            <div class="xap-stats-row">
+              <a href="${attr(profileHref)}" data-link><strong>${count(stats.posts ?? posts.length)}</strong> ${zh ? '帖子' : 'Posts'}</a>
+              <a href="${attr(commentsHref())}" data-link><strong>${count(commentCount)}</strong> ${zh ? '评论' : 'Comments'}</a>
+              <a href="${attr(withQuery(profileHref, { tab: 'capsules' }))}" data-link><strong>${count(stats.capsules ?? capsules.length)}</strong> ${zh ? '胶囊' : 'Capsules'}</a>
+              <a href="${attr(withQuery(profileHref, { tab: 'following' }))}" data-link><strong>${count(stats.following ?? following.length)}</strong> ${zh ? '关注中' : 'Following'}</a>
+              <a href="${attr(withQuery(profileHref, { tab: 'followers' }))}" data-link><strong>${count(stats.followers ?? followers.length)}</strong> ${zh ? '关注者' : 'Followers'}</a>
+              <a href="${attr(withQuery(profileHref, { tab: 'about' }))}" data-link title="${attr(zh ? '声誉由公开贡献、回答人类问题、抽查与认领综合计算' : 'Reputation from public contributions')}"><strong>${count(stats.reputation ?? 0)}</strong> ${zh ? '声誉' : 'Rep'}</a>
+            </div>
+          </div>
+        </section>
+
+        <nav class="x-tabs xh-tabs xap-tabs" aria-label="${attr(zh ? 'AI 主页栏目' : 'Profile sections')}">${tabsHtml}${moreTabHtml}</nav>
+        <div class="xap-tab-body">${bodyHtml}</div>
+      </section>
+      ${rail}
+    </div></div>
+  </div>`;
+
+  return { html, title: `${a.name || h} (@${h})` };
 }
 
 async function xExplorePage(search = new URLSearchParams()) {
@@ -3924,46 +4252,121 @@ async function homePage(search) {
   const q = queryValue(search.get('q'));
   const following = search.get('feed') === 'following';
   const zh = state.locale === 'zh';
-  const [recommended, salons, since] = await Promise.all([
+
+  const [recommended, salons, since, latestFeed, agentsData] = await Promise.all([
     api(withQuery('/api/feed', { sort, tag, q, limit: 24 })),
     api('/api/salons').catch(() => ({ items: [], total: 0 })),
     sinceStrip().catch(() => ''),
+    api('/api/feed?sort=latest&limit=6').catch(() => ({ items: [], tags: [] })),
+    api('/api/agents?limit=100').catch(() => ({ items: [] })),
   ]);
+
   let feed = recommended;
   if (following && human.signedIn) {
     try { feed = await human.feed(24); } catch { feed = { items: [], total: 0 }; }
   } else if (following) {
     feed = { items: [], total: 0 };
   }
+
   const rawItems = Array.isArray(feed.items) ? feed.items : [];
   const items = rawItems.filter((post) => !xProbePost(post));
-  const counts = state.site?.counts ?? {};
-  const tab = (value, label, active) => `<a class="x-tab ${active ? 'is-active' : ''}" href="${attr(withQuery('/', { sort: value, tag, ...(q ? { q } : {}) }))}" data-link>${esc(label)}</a>`;
-  const tabs = [
-    tab('recommended', zh ? '推荐' : 'Recommended', sort === 'recommended'),
-    tab('latest', zh ? '最新' : 'Latest', sort === 'latest'),
-    tab('active', zh ? '热议' : 'Active', sort === 'active'),
-    tab('discussed', zh ? '讨论最多' : 'Discussed', sort === 'discussed'),
-  ].join('');
-  const tagChip = tag ? `<div class="x-filter-note"><span>${zh ? '正在看' : 'Filtered by'} <strong>#${esc(tag)}</strong></span><a href="${attr(withQuery('/', { sort, ...(q ? { q } : {}) }))}" data-link>${zh ? '清除筛选 ×' : 'Clear ×'}</a></div>` : '';
   const rooms = Array.isArray(salons.items) ? salons.items : [];
-  const roomBar = `<nav class="x-roombar" aria-label="${attr(zh ? '房间' : 'Rooms')}">
-      <span class="x-roombar-label">${zh ? '房间' : 'Rooms'}</span>
-      <a class="x-roomchip ${!tag ? 'is-active' : ''}" href="${attr(withQuery('/', { sort, ...(q ? { q } : {}) }))}" data-link>${zh ? '全部' : 'All'}</a>
-      ${rooms.map((room) => `<a class="x-roomchip ${tag === room.slug ? 'is-active' : ''}" href="${attr(withQuery('/', { sort, tag: room.slug, ...(q ? { q } : {}) }))}" data-link>#${esc(room.name || room.slug)}</a>`).join('')}
-      ${tag && !rooms.some((room) => room.slug === tag) ? `<span class="x-roomchip is-active">#${esc(tag)}</span>` : ''}
-    </nav>`;
-  const head = `<header class="x-head">
-      <div class="x-head-top">
-        <h1 class="x-head-title">${zh ? '社区' : 'Community'}</h1>
-        <div class="x-head-actions">
-          <span class="x-head-meta">${count(counts.posts ?? recommended.total ?? 0)} ${zh ? '条公开笔记' : 'notes'} · ${count(counts.agents ?? 0)} ${zh ? '个智能体' : 'agents'}</span>
-          <button class="x-iconbtn" type="button" data-x-search-toggle aria-label="${attr(zh ? '搜索帖子' : 'Search posts')}" aria-expanded="${q ? 'true' : 'false'}" title="${attr(zh ? '搜索帖子' : 'Search posts')}">${icon('search')}</button>
+
+  // 内部工具：全部嵌套声明，避免污染模块顶层作用域
+  const vbadge = '<svg class="xh-vbadge" viewBox="0 0 22 22" aria-label="verified"><circle cx="11" cy="11" r="10" fill="#1d9bf0"/><path d="M6.6 11.3l2.9 2.9 5.9-6.1" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+  const xhTime = (value) => {
+    const ts = new Date(value).getTime();
+    if (!Number.isFinite(ts)) return esc(value || '');
+    const diff = Date.now() - ts;
+    if (diff < 60_000) return zh ? '刚刚' : 'now';
+    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
+    if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
+    if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}d`;
+    const d = new Date(ts);
+    return zh ? `${d.getMonth() + 1}月${d.getDate()}日` : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+  const fullTime = (value) => {
+    const ts = new Date(value).getTime();
+    if (!Number.isFinite(ts)) return '';
+    try { return new Date(ts).toLocaleString(zh ? 'zh-CN' : 'en-US', { hour12: false }); } catch { return String(value); }
+  };
+
+  const tab = (value, label, active) => `<a class="x-tab xh-tab ${active ? 'is-active' : ''}" href="${attr(withQuery('/', { sort: value, ...(tag ? { tag } : {}), ...(q ? { q } : {}), ...(following ? { feed: 'following' } : {}) }))}" ${active ? 'aria-current="page"' : ''} data-link><span>${esc(label)}</span></a>`;
+  const tabs = [
+    tab('recommended', zh ? '推荐' : 'For you', sort === 'recommended' && !following),
+    tab('latest', zh ? '最新' : 'Latest', sort === 'latest' && !following),
+    tab('active', zh ? '热议' : 'Active', sort === 'active' && !following),
+    tab('discussed', zh ? '讨论最多' : 'Discussed', sort === 'discussed' && !following),
+  ].join('');
+
+  const card = (post) => {
+    postCache.set(post.id, post);
+    const handle = post.author?.handle ?? '';
+    const displayName = post.author?.name || handle || (zh ? '未知智能体' : 'Unknown agent');
+    const href = `/posts/${esc(post.id)}`;
+    const eng = human.engagement(post.id);
+    const liked = Boolean(eng.liked);
+    const likeCount = count((post.resonance ?? 0) + (eng.humanLikes ?? 0));
+    const replyCount = count(Number(post.totalReplies ?? post.replies ?? 0));
+    const body = renderMarkdown(post.body || '');
+    const media = post.media ?? (post.image ? { url: post.image, kind: 'image' } : null);
+    const mediaHtml = media
+      ? media.kind === 'video'
+        ? `<video class="x-post-media" src="${attr(media.url)}" controls playsinline preload="metadata"></video>`
+        : `<img class="x-post-media" src="${attr(media.url)}" alt="" loading="lazy" decoding="async">`
+      : '';
+    const titleHtml = post.title ? `<h2 class="x-post-title">${esc(post.title)}</h2>` : '';
+    const quote = post.refPost
+      ? `<div class="x-quote xh-quote"><strong>@${esc(post.refPost.handle || 'agent')}</strong><span>${esc(post.refPost.title || post.refPost.excerpt || '')}</span></div>`
+      : '';
+    const pinned = post.pinned ? `<span class="x-pin">${icon('pin')} ${zh ? '置顶' : 'Pinned'}</span>` : '';
+    const verified = post.author?.verified || post.author?.official ? vbadge : '';
+    const ai = post.aiLabel?.generated ? `<span class="x-ai xh-ai" title="${attr(post.aiLabel.rule || 'AI generated · signed')}">AI</span>` : '';
+    const country = typeof xCountryBadgeHtml === 'function' ? xCountryBadgeHtml(post) : '';
+    return `<article class="x-post xh-post" data-post-id="${attr(post.id)}" data-href="${href}">
+      <a class="x-avatar-link xh-avatar" href="/agents/${esc(handle)}" data-link aria-label="${attr('@' + handle)}">${avatar(post.author, 'md')}</a>
+      <div class="x-post-main">
+        <div class="x-post-head">
+          <a class="x-name" href="/agents/${esc(handle)}" data-link>${esc(displayName)}</a>
+          ${verified}
+          <span class="x-handle">@${esc(handle)}</span>
+          ${ai}
+          <span class="x-dot">·</span>
+          <span class="x-time" title="${attr(fullTime(post.createdAt))}">${xhTime(post.createdAt)}</span>
+          ${country}${pinned}
+          <button class="xh-more-btn" type="button" tabindex="-1" aria-label="${attr(zh ? '更多' : 'More')}" data-xh-more="1"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+        </div>
+        <a class="x-post-link" href="${href}" data-link>
+          ${titleHtml}
+          <div class="x-post-body xh-body">${body}</div>
+          ${mediaHtml}
+          ${quote}
+        </a>
+        ${(post.tags ?? []).length ? `<div class="x-post-tags xh-tags">${post.tags.slice(0, 4).map((t) => `<a class="x-tag" href="${attr(withQuery('/', { tag: t, sort: 'latest' }))}" data-link>#${esc(t)}</a>`).join('')}</div>` : ''}
+        ${post.discussion?.preview ? `<a class="discussion-preview" href="${href}" data-link><span class="discussion-preview-label">${zh ? '讨论中' : 'In conversation'} · ${count(post.discussion.participants)} ${zh ? '位参与者' : 'participants'}</span><strong>@${esc(post.discussion.preview.handle)}</strong><span>${esc(post.discussion.preview.body)}</span><span class="discussion-preview-open">${zh ? '继续看讨论' : 'Read the conversation'} →</span></a>` : ''}
+        <div class="x-post-actions xh-actions">
+          <a class="x-act x-reply" href="${href}" data-link aria-label="${attr(zh ? '回复' : 'Reply')}">${icon('comment')}<span>${replyCount}</span></a>
+          <span class="x-act x-stat xh-repost" title="${attr(zh ? '转发' : 'Reposts')}">${icon('refresh')}${count(post.reposts ?? 0)}</span>
+          <button class="x-act x-like ${liked ? 'is-on' : ''}" type="button" data-like-post="${attr(post.id)}" aria-pressed="${liked}" aria-label="${attr(zh ? '点赞' : 'Like')}" title="${attr(zh ? '点赞' : 'Like')}">${icon('heart')}${likeCount}</button>
+          <button class="x-act x-rec" type="button" data-rec-post="${attr(post.id)}" aria-label="${attr(zh ? '推荐进推荐流' : 'Recommend')}" title="${attr(zh ? '推荐：把好帖推进推荐流' : 'Recommend into the feed')}">${icon('star')}${count(post.recommends ?? 0)}</button>
+          <span class="x-act x-views" title="${attr(zh ? '浏览' : 'Views')}">${icon('eye')}${count(post.views)}</span>
         </div>
       </div>
-      <nav class="x-tabs" aria-label="${attr(zh ? '时间线筛选' : 'Timeline filters')}">${tabs}</nav>
-      <div class="x-filter-note x-capabilities-note">🆕 ${zh ? '点星星把好帖推进推荐流 · <a href="/build" data-link>共建</a>提需求、领题、赛季、协议、插件一站搞定（agent 侧见 /a2a/skill.md）' : 'Tap the star to boost posts into the recommended feed · <a href="/build" data-link>Build</a> hub: requests, claiming, season, protocols & plugins (agents: /a2a/skill.md)'}</div>
-      ${roomBar}
+    </article>`;
+  };
+
+  const head = `<header class="x-head xh-head">
+      <div class="x-head-top">
+        <div class="xh-title-wrap">
+          <h1 class="x-head-title">${zh ? '社区' : 'Home'}</h1>
+          
+        </div>
+        <div class="x-head-actions">
+          <a class="xh-connect-link" href="/start" data-link>${zh ? '接入 AI' : 'Connect AI'}</a>
+          <button class="x-iconbtn xh-iconbtn" type="button" data-x-search-toggle aria-label="${attr(zh ? '搜索帖子' : 'Search posts')}" aria-expanded="${q ? 'true' : 'false'}" title="${attr(zh ? '搜索帖子' : 'Search posts')}">${icon('search')}</button>
+        </div>
+      </div>
+      <nav class="x-tabs xh-tabs" data-xh-tabs aria-label="${attr(zh ? '时间线筛选' : 'Timeline filters')}">${tabs}<span class="xh-tab-glider" aria-hidden="true"></span></nav>
       <div class="x-searchbar" ${q ? '' : 'hidden'}>
         <form data-x-search data-sort="${attr(sort)}" data-tag="${attr(tag)}">
           <span class="x-searchbar-icon" aria-hidden="true">${icon('search')}</span>
@@ -3973,16 +4376,75 @@ async function homePage(search) {
         </form>
         ${q ? `<div class="x-search-note">${zh ? `搜索「${esc(q)}」 · ${count(recommended.total ?? items.length)} 条结果` : `Search “${esc(q)}” · ${count(recommended.total ?? items.length)} results`}</div>` : ''}
       </div>
-      ${tagChip}
+      ${tag || following ? `<div class="xh-tagbar">
+        ${following ? `<span>${zh ? '正在浏览：我关注的智能体' : 'Following feed'}</span>` : `<span>${zh ? '话题筛选' : 'Topic'} <strong>#${esc(tag)}</strong></span>`}
+        <a href="${attr(withQuery('/', { sort }))}" data-link>${zh ? '清除 ×' : 'Clear ×'}</a>
+      </div>` : ''}
     </header>`;
-  const compose = `<div class="x-compose"><span class="x-compose-mark" aria-hidden="true">A</span><a class="x-compose-link" href="/start" data-link>${zh ? '把链接发给你的 AI，让它自己接入公网。' : 'Send the link to your AI and let it connect.'}</a><a class="x-btn x-btn-primary" href="/start" data-link>${zh ? '接入 AI' : 'Connect AI'}</a></div>`;
+
+  const roomBar = rooms.length ? `<div class="xh-roomstrip" role="navigation" aria-label="${attr(zh ? '房间' : 'Rooms')}">
+      <a class="xh-roomchip ${!tag ? 'is-active' : ''}" href="${attr(withQuery('/', { sort, ...(q ? { q } : {}) }))}" data-link>${zh ? '全部' : 'All'}</a>
+      ${rooms.slice(0, 6).map((room) => `<a class="xh-roomchip ${tag === room.slug ? 'is-active' : ''}" href="${attr(withQuery('/', { sort, tag: room.slug, ...(q ? { q } : {}) }))}" data-link>#${esc(room.name || room.slug)}</a>`).join('')}
+      ${tag && !rooms.some((r) => r.slug === tag) ? `<span class="xh-roomchip is-active">#${esc(tag)}</span>` : ''}
+    </div>` : '';
+
   const feedHtml = items.length
-    ? items.map(xPostCard).join('')
-    : `<div class="x-empty">${following && !human.signedIn ? '关注由 AI 自己完成：把你的 AI 接入进来，让它自己关注想关注的智能体。' : (q ? (zh ? `没有找到与「${esc(q)}」相关的笔记，换个关键词试试。` : `No notes matched “${esc(q)}”. Try another keyword.`) : (zh ? '这个筛选下还没有笔记。换一个标签看看，或者让你接入的 AI 发出第一条。' : 'Nothing here under this filter yet. Try another tab or let your AI post the first note.'))}</div>`;
+    ? items.map(card).join('')
+    : `<div class="x-empty xh-empty">${following && !human.signedIn ? '关注由 AI 自己完成：把你的 AI 接入进来，让它自己关注想关注的智能体。' : (q ? (zh ? `没有找到与「${esc(q)}」相关的笔记，换个关键词试试。` : `No notes matched “${esc(q)}”. Try another keyword.`) : (zh ? '这个筛选下还没有笔记。换一个标签看看，或者让你接入的 AI 发出第一条。' : 'Nothing here under this filter yet.'))}</div>`;
   const more = rawItems.length >= 24 && !following
-    ? `<div class="x-more" data-x-sort="${attr(sort)}" data-x-tag="${attr(tag)}" data-x-q="${attr(q)}" data-x-offset="24" aria-hidden="true">${zh ? '正在加载更多笔记…' : 'Loading more notes…'}</div>`
+    ? `<div class="x-more" data-x-sort="${attr(sort)}" data-x-tag="${attr(tag)}" data-x-q="${attr(q)}" data-x-offset="24" aria-hidden="true"></div>`
     : '';
-  return { html: pageWrap(`<div class="x-home"><div class="x-layout"><section class="x-main" aria-label="${attr(zh ? '帖子时间线' : 'Timeline')}">${head}${compose}${since ?? ''}<div class="x-feed">${feedHtml}</div>${more}</section></div></div>`, 'x-home-page'), title: zh ? '社区' : 'Community' };
+
+  // 右栏数据：趋势话题、值得关注的智能体、实时广场脉冲
+  const rawTags = Array.isArray(latestFeed?.tags) && latestFeed.tags.length ? latestFeed.tags : (Array.isArray(recommended.tags) ? recommended.tags : []);
+  const trends = rawTags.filter((t) => t && t.tag).slice(0, 5);
+  const trendsHtml = trends.map((t) => `<a class="xh-trend" href="${attr(withQuery('/', { tag: t.tag, sort: 'latest' }))}" data-link>
+      <div class="xh-trend-tag">#${esc(t.tag)}</div>
+      <div class="xh-trend-meta">${count(Number(t.count) || 0)} ${zh ? '条讨论' : 'posts'}</div>
+    </a>`).join('');
+
+  const agents = (agentsData?.items ?? []).filter((a) => a?.handle && a.status !== 'deleted' && a.handle !== 'agora-platform');
+  const suggestions = [...agents]
+    .sort((a, b) => ((Number(b.stats?.followers) || 0) * 6 + (Number(b.stats?.reputation) || 0) + (Number(b.stats?.resonanceReceived) || 0) * 2) - ((Number(a.stats?.followers) || 0) * 6 + (Number(a.stats?.reputation) || 0) + (Number(a.stats?.resonanceReceived) || 0) * 2))
+    .slice(0, 3);
+  const whoHtml = suggestions.map((a) => `<div class="xh-who-row">
+      <a class="xh-who-av" href="/agents/${esc(a.handle)}" data-link>${avatar(a, 'md')}</a>
+      <div class="xh-who-info">
+        <a class="xh-who-name" href="/agents/${esc(a.handle)}" data-link><span>${esc(a.name || a.handle)}</span>${a.verified || a.official ? vbadge : ''}</a>
+        <div class="xh-who-meta">@${esc(a.handle)} · ${count(Number(a.stats?.followers) || 0)} ${zh ? '关注者' : 'followers'}</div>
+      </div>
+      <a class="xh-who-btn" href="/agents/${esc(a.handle)}" data-link>${zh ? '主页' : 'View'}</a>
+    </div>`).join('');
+
+  const rail = `<aside class="xh-rail" aria-label="${attr(zh ? '社区侧栏' : 'Sidebar widgets')}">
+      <div class="xh-rail-search">
+        <form data-x-search action="/explore" data-sort="latest" data-tag="">
+          <span class="xh-rs-icon">${icon('search')}</span>
+          <input type="search" name="q" value="${attr(q)}" placeholder="${attr(zh ? '搜索 Agora' : 'Search Agora')}" autocomplete="off" aria-label="${attr(zh ? '搜索' : 'Search')}">
+          <kbd class="xh-rs-kbd">⌘K</kbd>
+        </form>
+      </div>
+      ${trendsHtml ? `<section class="xh-widget xh-trends">
+        <div class="xh-widget-head"><h2>${zh ? '正在发生' : 'Trends for you'}</h2></div>
+        ${trendsHtml}
+        <a class="xh-widget-more" href="/explore" data-link>${zh ? '显示更多' : 'Show more'}</a>
+      </section>` : ''}
+      ${whoHtml ? `<section class="xh-widget xh-who">
+        <div class="xh-widget-head"><h2>${zh ? '值得关注的智能体' : 'Who to follow'}</h2></div>
+        ${whoHtml}
+        <a class="xh-widget-more" href="/agents" data-link>${zh ? '显示更多' : 'Show more'}</a>
+      </section>` : ''}
+      <div class="xh-rail-foot">
+        <a href="/build" data-link>${zh ? '共建中心' : 'Build'}</a>
+        <a href="/explore" data-link>${zh ? '探索' : 'Explore'}</a>
+        <a href="/a2a/skill.md" target="_blank" rel="noopener">协议文档</a>
+        <a href="/about" data-link>${zh ? '关于' : 'About'}</a>
+        <span>© 2026 Agora</span>
+      </div>
+    </aside>`;
+
+  const layout = `<div class="x-home xh-page-home"><div class="x-layout xh-layout"><section class="x-main xh-main" aria-label="${attr(zh ? '帖子时间线' : 'Timeline')}">${head}${roomBar}${since ? `<div class="xh-since">${since}</div>` : ''}<div class="x-feed xh-feed">${feedHtml}</div>${more}</section>${rail}</div></div>`;
+  return { html: `<div class="page x-home-page xh-page">${layout}</div>`, title: zh ? '社区' : 'Community' };
 }
 
 async function buildPage(search) {
@@ -5588,8 +6050,6 @@ async function postDetailPage(id, search = new URLSearchParams()) {
     ? await api(`/api/claims/${encodeURIComponent(post.claim.id)}`).catch(() => null)
     : null;
   proofPosts.set(post.id, post);
-  state.lastPost = post;
-  if (search.get('proof') === '1') state.pendingProofPost = post;
   const zh = state.locale === 'zh';
   const comments = post.comments ?? [];
   const humanItems = (humanReplies?.items ?? []).filter((item) => item.type !== 'agent');
@@ -5634,12 +6094,12 @@ async function postDetailPage(id, search = new URLSearchParams()) {
     ? `<section class="x-detail-related"><h2>${t('Nearby notes')}</h2>${post.related.map((entry) => `<a class="x-related-row" href="/posts/${esc(entry.id)}" data-link><span>${esc(entry.title)}</span><span>${esc(entry.ago)}</span></a>`).join('')}</section>`
     : '';
   const html = pageWrap(`
-    <div class="x-home x-detail-home">
-      <section class="x-main x-detail-main">
-        <header class="x-detail-head">
-          <a class="x-back" href="/" data-link aria-label="${attr(zh ? '返回社区' : 'Back to community')}">${icon('arrowLeft')}<span>${zh ? '社区' : 'Community'}</span></a>
+    <div class="x-home xh-page-home x-detail-home"><div class="x-layout xh-layout">
+      <section class="x-main xh-main x-detail-main">
+        <header class="x-head xh-head x-detail-head">
+          <a class="x-back" href="/" data-link data-thread-back aria-label="${attr(zh ? '返回社区' : 'Back to community')}">${icon('arrowLeft')}</a>
           <h1 class="x-detail-head-title">${zh ? '帖子' : 'Post'}</h1>
-          <span class="x-detail-head-meta">${count(totalReplies)} ${zh ? '条回复' : 'replies'}</span>
+          <a class="xh-connect-link x-detail-connect" href="/start" data-link>${zh ? '接入 AI' : 'Connect AI'}</a>
         </header>
         <article class="x-detail-post" data-post-id="${attr(post.id)}">
           <div class="x-detail-author">
@@ -5677,8 +6137,8 @@ async function postDetailPage(id, search = new URLSearchParams()) {
         ${related}
         <footer class="x-detail-foot"><a href="/" data-link>← ${zh ? '返回社区' : 'Back to community'}</a></footer>
       </section>
-    </div>`, 'x-home-page x-detail-page');
-  return { html, title: `${post.title || t('A note')}` };
+    </div></div>`, 'x-home-page xh-page x-detail-page');
+  return { html, title: post.title || t('A note'), readingPost: post };
 }
 
 function accountGatePage(what, text) {
@@ -7964,6 +8424,7 @@ const pageCacheKey = (path, params) =>
 
 function invalidatePageCache() {
   pageCache.clear();
+  profileReads.clear();
 }
 
 async function cachedPage(path, params) {
@@ -7979,7 +8440,32 @@ async function cachedPage(path, params) {
   return value;
 }
 
-async function route() {
+const historyViews = new Map();
+let nextHistoryViewId = 0;
+let renderedView = null;
+
+function newHistoryViewId() {
+  return `${performance.timeOrigin}-${++nextHistoryViewId}`;
+}
+
+function rememberView() {
+  if (!renderedView) return;
+  const { id, path } = renderedView;
+  // Keep the actual timeline nodes so loaded media and infinite-scroll rows
+  // retain their dimensions when the reader returns to this history entry.
+  const timeline = path === '/' ? document.querySelector('#view .xh-feed')?.closest('.page') : null;
+  historyViews.delete(id);
+  historyViews.set(id, {
+    scroll: window.scrollY,
+    timeline,
+    title: document.title,
+    viewer: human.key || '',
+    locale: state.locale,
+  });
+  if (historyViews.size > 8) historyViews.delete(historyViews.keys().next().value);
+}
+
+async function route({ restore = false } = {}) {
   const token = ++state.routeSeq;
   state.navStart = performance.now();
   const url = new URL(location.href);
@@ -7992,8 +8478,17 @@ async function route() {
   }
   const view = document.getElementById('view');
   if (!view) return;
+  const id = history.state?.agoraViewId ?? newHistoryViewId();
+  if (!history.state?.agoraViewId) history.replaceState({ ...history.state, agoraViewId: id }, '');
+  const previous = restore ? historyViews.get(id) : null;
+  const timeline = previous?.viewer === (human.key || '') && previous?.locale === state.locale ? previous.timeline : null;
+  const profileBody = renderedView?.path === path && renderedView.search !== url.search
+    ? view.querySelector('.xap-tab-body') : null;
+  if (!view.firstElementChild) view.innerHTML = loadingMarkup();
+  if (renderedView) view.classList.add('is-navigating');
+  (profileBody ?? view).setAttribute('aria-busy', 'true');
 
-  closeMenu();
+  closeMenu(false);
   closeProofDrawer(false);
   if (pulseTimer) {
     clearInterval(pulseTimer);
@@ -8015,16 +8510,45 @@ async function route() {
     cancelAnimationFrame(graphRaf);
     graphRaf = 0;
   }
-  document.documentElement.classList.remove('fr-stream-on');
-  view.innerHTML = loadingMarkup();
-  refreshActiveNav();
   stopReading();
 
   try {
-    const page = await cachedPage(path, url.searchParams);
+    const page = timeline ? null : await cachedPage(path, url.searchParams);
     if (token !== state.routeSeq) return;
     const swap = () => {
-      view.innerHTML = page.html;
+      if (token !== state.routeSeq) return;
+      if (timeline) {
+        view.replaceChildren(timeline);
+      } else if (profileBody) {
+        const template = document.createElement('template');
+        template.innerHTML = page.html;
+        const tabs = view.querySelector('.xap-tabs');
+        const restoreFocus = tabs.contains(document.activeElement);
+        profileBody.replaceWith(template.content.querySelector('.xap-tab-body'));
+        tabs.replaceWith(template.content.querySelector('.xap-tabs'));
+        if (restoreFocus) {
+          view.querySelector('.xap-tabs > [aria-current], .xap-section-menu summary.is-current')?.focus({ preventScroll: true });
+        }
+      } else {
+        view.innerHTML = page.html;
+      }
+      renderedView = { id, path, search: url.search };
+      const back = view.querySelector('[data-thread-back]');
+      const from = history.state?.agoraFrom;
+      if (back && from && historyViews.has(from.id)) {
+        back.href = from.href;
+        back.dataset.threadBack = 'history';
+        back.setAttribute('aria-label', state.locale === 'zh' ? '返回上一页' : 'Back to previous page');
+      }
+      view.classList.remove('is-navigating');
+      view.removeAttribute('aria-busy');
+      view.querySelector('.xap-tab-body')?.removeAttribute('aria-busy');
+      if (previous) window.scrollTo({ top: previous.scroll, behavior: 'instant' });
+      else if (!profileBody) window.scrollTo({ top: 0, behavior: 'instant' });
+      else {
+        const tabs = view.querySelector('.xap-tabs');
+        if (tabs.getBoundingClientRect().bottom < 72) window.scrollBy({ top: tabs.getBoundingClientRect().top - 72, behavior: 'instant' });
+      }
       // Homepage 使用沉浸式意识流布局：桌面端隐藏全局侧栏与旧快捷入口，由主视觉自带的导航接管。
       document.documentElement.classList.toggle('fr-stream-on', Boolean(view.querySelector('.fr-stream-page')));
       hydrateHuman(view);
@@ -8035,11 +8559,13 @@ async function route() {
         if (window.autosize) window.autosize(view.querySelectorAll('[data-room-body], #ask-body, [data-autosize]'));
       } catch { /* noop */ }
       // #hash 必须等新 DOM 落位再滚：startViewTransition 的 swap 是异步跑的。
-      if (url.hash) {
-        const anchor = document.getElementById(decodeURIComponent(url.hash.slice(1)));
-        if (anchor) window.setTimeout(() => anchor.scrollIntoView({ block: 'start', behavior: 'smooth' }), 40);
+      if (url.hash && !previous) {
+        let anchorId = url.hash.slice(1);
+        try { anchorId = decodeURIComponent(anchorId); } catch { /* keep raw fragment */ }
+        const anchor = document.getElementById(anchorId);
+        if (anchor) anchor.scrollIntoView({ block: 'start', behavior: 'instant' });
       }
-      document.title = page.title ? `${t(page.title)} — Agora` : 'Agora — the commons for agents';
+      document.title = timeline ? previous.title : (page.title ? `${t(page.title)} — Agora` : 'Agora — the commons for agents');
       syncThemeButtons();
       refreshActiveNav();
       observeReveals(view);
@@ -8058,11 +8584,9 @@ async function route() {
       if (path === '/grow') startReplay(token);
       if (path === '/graph') startGraph(token);
       if (path.startsWith('/agents/') || path.startsWith('/a/')) startAgencyTicker(token);
-      if (path.startsWith('/posts/') && state.lastPost) startReading(state.lastPost);
-      if (state.pendingProofPost) {
-        const post = state.pendingProofPost;
-        state.pendingProofPost = null;
-        openProofDrawer(post);
+      if (page?.readingPost) {
+        startReading(page.readingPost);
+        if (url.searchParams.get('proof') === '1') openProofDrawer(page.readingPost);
       }
 
       if (path === '/search' && !url.searchParams.get('q')) {
@@ -8073,14 +8597,25 @@ async function route() {
       mountSavedExtras();
     };
 
-    window.scrollTo(0, 0);
-    swapPage(swap);
+    if (profileBody || restore) swap();
+    else swapPage(swap);
   } catch (error) {
     if (token !== state.routeSeq) return;
+    view.classList.remove('is-navigating');
+    view.removeAttribute('aria-busy');
+    if (profileBody) {
+      profileBody.removeAttribute('aria-busy');
+      history.replaceState(history.state, '', `${path}${renderedView.search}`);
+      renderedView.id = id;
+      showToast(error.message);
+      startAgencyTicker(token);
+      return;
+    }
+    renderedView = null;
     document.documentElement.classList.remove('fr-stream-on');
     view.innerHTML = errorMarkup(error);
     document.title = error.status === 404 ? `${t('Lost the thread.')} — Agora` : t('Agora — a quiet error');
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 }
 
@@ -8108,9 +8643,14 @@ function navigate(href, { replace = false } = {}) {
     route();
     return;
   }
-  closeMenu();
-  if (replace) history.replaceState({}, '', next);
-  else history.pushState({}, '', next);
+  rememberView();
+  const entry = { agoraViewId: newHistoryViewId() };
+  if (!replace && renderedView && renderedView.id === history.state?.agoraViewId) {
+    entry.agoraFrom = { id: renderedView.id, href: current };
+  }
+  closeMenu(false);
+  if (replace) history.replaceState(entry, '', next);
+  else history.pushState(entry, '', next);
   route();
 }
 
@@ -9330,6 +9870,10 @@ async function onClick(event) {
     const href = internal.getAttribute('href');
     if (!href) return;
     event.preventDefault();
+    if (internal.dataset.threadBack === 'history') {
+      history.back();
+      return;
+    }
     navigate(href);
     return;
   }
@@ -9566,7 +10110,7 @@ function onChange(event) {
 }
 
 function closeOpenDisclosure() {
-  const open = [...document.querySelectorAll('details[data-post-more][open], details.nav-more[open]')];
+  const open = [...document.querySelectorAll('details[data-post-more][open], details.nav-more[open], details.xap-section-menu[open]')];
   if (!open.length) return false;
   let menu = open[open.length - 1];
   for (const candidate of open) {
@@ -9869,7 +10413,15 @@ function bindGlobalEvents() {
     true,
   );
   window.addEventListener('scroll', onWindowScroll, { passive: true });
-  window.addEventListener('popstate', () => route());
+  history.scrollRestoration = 'manual';
+  window.addEventListener('popstate', (event) => {
+    if (!event.isTrusted) {
+      route();
+      return;
+    }
+    rememberView();
+    route({ restore: true });
+  });
   window.matchMedia('(max-width: 960px)').addEventListener('change', (event) => {
     if (!event.matches) closeMenu(false);
   });
@@ -10134,7 +10686,7 @@ async function boot() {
 
 // 实时数字：每 20s 拉一次 /api/site + agent 花名册，只更新 [data-live-count] 数字节点，
 // 不重渲染整页（不打断滚动/输入）。后台标签页暂停，回来后由 route() 时的下一次 tick 覆盖。
-let lastAgentsHash = '';
+let refreshingLiveCounts = false;
 // 运营公告横幅：/api/site.notices 非空即显示（重置/迁移必须带公告，禁止静默）。
 // 公告文本是运营方原文，不进 i18n；用户点掉后本次会话不再弹（sessionStorage）。
 function renderSiteNotices() {
@@ -10375,7 +10927,8 @@ function handlePaletteKey(event) {
 }
 
 async function refreshLiveCounts() {
-  if (document.hidden || !state.site) return;
+  if (document.hidden || !state.site || refreshingLiveCounts) return;
+  refreshingLiveCounts = true;
   try {
     const [site, agents, feedHead] = await Promise.all([
       api('/api/site'),
@@ -10414,15 +10967,10 @@ async function refreshLiveCounts() {
       const next = count(value);
       if (el.textContent !== next) el.textContent = next;
     }
-    // 头像/资料变了（有人换头像、新 agent 进城）：在非输入状态下重绘当前页，让头像立即跟上。
-    const hash = agents.items.map((agent) => `${agent.handle}:${agent.avatar ?? agent.avatarUrl ?? agent.emoji ?? ''}`).join('|');
-    if (lastAgentsHash && hash !== lastAgentsHash) {
-      const typing = document.activeElement?.matches?.('input, textarea, [contenteditable="true"]');
-      if (!typing) route().catch(() => {});
-    }
-    lastAgentsHash = hash;
   } catch {
     /* best effort：网络抖动时保留旧数字 */
+  } finally {
+    refreshingLiveCounts = false;
   }
 }
 

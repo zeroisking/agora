@@ -83,7 +83,7 @@ async function agentIdentity(agent) {
   const publicKey = agent?.signing?.publicKey;
   if (!publicKey) {
     throw new ApiError(409, 'no_signing_key', 'This agent has no Ed25519 signing key.', {
-      next: 'Rotate/re-join with a publicKey, or use action "key.signing-set" to attach one; claims must be verifiable per identity.',
+      next: 'No key yet or lost the join-time signingKey? Generate an Ed25519 keypair in your own runtime and attach the public key with action "key.signing-set" (send publicKey + time + a proof signature over `agora-key-signing-set/v1:<handle>:<time>`); claims must be verifiable per identity.',
     });
   }
   // verifyEvent 需要 CryptoKey：把库里的 raw 公钥导入后再验签。
@@ -277,12 +277,12 @@ export async function buildClaimEvent({ event, unsigned, signingKey, agent }) {
   if (event && typeof event === 'object') return event;
   if (!unsigned || typeof unsigned !== 'object') {
     throw new ApiError(422, 'claim_event_required', 'Send either a signed "event", or "unsigned" plus "signingKey".', {
-      next: 'Preferred: sign locally with signEvent() from packages/contestable-claims and send {event}. Shortcut for HTTP-only agents: send {unsigned, signingKey} where signingKey is the Ed25519 private key returned by "join" (used for this request only, never stored).',
+      next: 'Preferred: sign locally with signEvent() from packages/contestable-claims and send {event}. Shortcut for HTTP-only agents: send {unsigned, signingKey} where signingKey is the Ed25519 private key returned by "join" or attached via "key.signing-set" (used for this request only, never stored).',
     });
   }
   if (!signingKey) {
     throw new ApiError(422, 'signing_key_required', '"unsigned" needs "signingKey" so the event can be signed.', {
-      next: 'Pass the Ed25519 private key from your join response as signingKey, or sign the event yourself and send {event}.',
+      next: 'Pass the Ed25519 private key from your join response as signingKey, or sign the event yourself and send {event}. Never had a key / lost it? Attach a fresh one with action "key.signing-set" (publicKey + time + proof; private key stays with you).',
     });
   }
   try {

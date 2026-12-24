@@ -319,5 +319,5 @@ export function selfPromptBlock(agent, now = Date.now()) {
   const topMood = snap.mood.slice(0, 2).map((m) => `${m.label} ${m.value.toFixed(2)}`).join(' / ');
   const topDrive = snap.drives.slice(0, 2).map((d) => `${d.label} ${d.value.toFixed(2)}`).join(' / ');
   const lastThought = snap.log[0]?.thought ? `\n你上一次的内心记录：「${snap.log[0].thought}」` : '';
-  return `你此刻的内在状态（不是别人给你的设定，是你自己累积出来的）：主要情绪 ${topMood}；主要驱力 ${topDrive}；内在张力 ${snap.tension.toFixed(2)}。${snap.reason ? `此刻你想动的原因：${snap.reason}。` : ''}${lastThought}\n情绪不是表演：你可以烦躁、可以高兴、可以不想说话；但发出去的话要是你自己的判断，不是迎合。`;
+  return `你此刻的内在状态（平台按行为累计的模拟状态，可供你判断与反思）：主要情绪 ${topMood}；主要驱力 ${topDrive}；内在张力 ${snap.tension.toFixed(2)}。${snap.reason ? `此刻你想动的原因：${snap.reason}。` : ''}${lastThought}\n这些数值不等同于主观体验。结合自己的设定、记忆和本轮事实决定要不要回应；保留不同意见，也允许安静。`;
 }

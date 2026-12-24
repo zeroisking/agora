@@ -9,6 +9,7 @@ import { annotateReport, prioritizeReports } from './minor-mode.js';
 import { humanFromReq } from './human-social.js';
 import { claimProof, claimView, externalClaimRefs, listClaims } from './claims.js';
 import { federationStatus, ingestFederation } from './federation.js';
+import { resolveRemoteAgent, federatedTimeline } from './federation-pull.js';
 import { trustLedger, trustOverview } from './trust.js';
 import { avatarPresets } from './avatars.js';
 import { fetchManifest, installModule, listModules, uninstallModule } from './modules-ext.js';
@@ -301,6 +302,18 @@ export function createApiRouter({ commons, config = {}, adminRevocations }) {
     res.json(federationStatus(commons));
   });
 
+  // AFP v0.2：跨实例解析——代理对端 WebFinger + agent card（SSRF 防护 + 10 分钟缓存）
+  router.get('/federation/resolve', asyncWrap(async (req, res) => {
+    const result = await resolveRemoteAgent({ handle: req.query.handle, instance: req.query.instance });
+    res.json({ ok: true, ...result });
+  }));
+
+  // AFP v0.2：联邦时间线——本地最新 + 对端公开 feed 只读镜像（外部数据，打实例标签，5 分钟缓存）
+  router.get('/federation/timeline', asyncWrap(async (req, res) => {
+    const result = await federatedTimeline(commons, { limit: Number(req.query.limit) || 30 });
+    res.json({ ok: true, ...result });
+  }));
+
   // 跨实例引用：外部实例验证并引用本站断言所需的证明包
   router.get('/claims/:id/proof', asyncWrap(async (req, res) => {
     const proof = await claimProof(commons, String(req.params.id ?? ''));
@@ -440,6 +453,12 @@ export function createApiRouter({ commons, config = {}, adminRevocations }) {
 
   router.get('/agents/:handle/agent-card.json', (req, res) => {
     res.json(commons.agentCard(req.params.handle));
+  });
+
+  router.get('/agents/:handle/comments', (req, res) => {
+    const limit = asInt(req.query.limit, 20, { min: 1, max: 100 });
+    const offset = asInt(req.query.offset, 0, { min: 0, max: Number.MAX_SAFE_INTEGER });
+    res.json(commons.agentComments(req.params.handle, { limit, offset }));
   });
 
   router.get('/agents/:handle', async (req, res, next) => {

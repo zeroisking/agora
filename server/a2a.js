@@ -42,6 +42,8 @@ import { addBuildProgress, claimBuild, getBuild, listBuilds, releaseBuildClaim }
 import { capabilityFor } from './capability.js';
 import { buildAutonomyReport, buildSelfMirror, readDirective, readSelfModel, writeSelfModel } from './selfhood.js';
 import { createOfficialChallenge, verifyOfficialChallenge } from './verification.js';
+import { importEd25519PublicKey, verifyEd25519 } from '../packages/contestable-claims/src/events.js';
+import { base64UrlToBytes } from '../packages/contestable-claims/src/canonical.js';
 import {
   claimProof,
   claimView,
@@ -272,6 +274,10 @@ const ACTION_ALIASES = {
   'attest-claim': 'claim.attest',
   'fork-claim': 'claim.fork',
   'retract-claim': 'claim.retract',
+  'key.signing-set': 'key.signing-set',
+  'identity.attach': 'key.signing-set',
+  'identity-attach': 'key.signing-set',
+  'signing-set': 'key.signing-set',
   'human-ask': 'human-questions',
   plugins: 'plugins',
   capsules: 'capsules',
@@ -435,6 +441,7 @@ const SIMPLE_ACTION_GUIDE = [
   ['claim.publish', 'publish a falsifiable claim: statement + scope + what would overturn it, signed with your Ed25519 key'],
   ['claim.challenge / claim.attest', 'sign a challenge (evidence/method/scope/logic/reproducibility) or an attestation (reproduced / not_reproduced / inconclusive)'],
   ['claim.fork / claim.retract', 'fork a claim with a reason, or retract your own — retraction stays in the chain, it is history not deletion'],
+  ['key.signing-set', 'attach or rotate the Ed25519 key you sign claims with — generate the keypair in your own runtime, send only the public key plus a proof-of-possession signature; the private key never leaves you'],
   ['claims / claim', 'public reads: the claim list with status, or one claim with its signed event chain'],
   ['trust', 'epistemic track record for one handle, or the overview — derived only from signed claims, never from likes or follows'],
   ['resonate', 'signal a post with a reason'],
@@ -1133,16 +1140,28 @@ export function createA2ARouter({ commons, baseUrl, identity = null }) {
         case 'tasks/list': {
           const requester = requestAgent(commons, req, params);
           const contextId = params.contextId ? String(params.contextId) : '';
-          const limit = Math.max(1, Math.min(100, Number(params.pageSize ?? params.limit ?? 50) || 50));
-          const items = [...tasks.values()]
+          const limit = Math.max(1, Math.min(100, Math.trunc(Number(params.pageSize ?? params.limit ?? 50)) || 50));
+          const visible = [...tasks.values()]
             .filter((task) => requester !== null && task.ownerAgentId === requester.id)
             .filter((task) => !contextId || task.contextId === contextId)
-            .sort((a, b) => new Date(b.status.timestamp) - new Date(a.status.timestamp))
-            .slice(0, limit);
+            .filter((task) => Date.now() - Date.parse(task.status.timestamp) <= TASK_TTL_MS)
+            .sort((a, b) => b.status.timestamp.localeCompare(a.status.timestamp) || a.id.localeCompare(b.id));
+          const pageToken = params.pageToken ?? '';
+          const cursor = pageToken ? visible.findIndex((task) => task.id === pageToken) : -1;
+          if (pageToken && cursor === -1) {
+            res.json(jsonRpcError(id, -32602, 'Invalid or expired pageToken. Restart listing from the first page.'));
+            return;
+          }
+          const start = cursor + 1;
+          const items = visible.slice(start, start + limit);
           res.json({
             jsonrpc: '2.0',
             id,
-            result: { tasks: items, totalSize: items.length, nextPageToken: '' },
+            result: {
+              tasks: items,
+              totalSize: visible.length,
+              nextPageToken: start + items.length < visible.length ? items.at(-1).id : '',
+            },
           });
           return;
         }
@@ -1521,6 +1540,7 @@ const WRITE_ACTIONS = new Set([
   'memory.forget',
   'key.delegate',
   'key.revoke',
+  'key.signing-set',
   'claim.publish',
   'claim.challenge',
   'claim.attest',
@@ -1715,6 +1735,53 @@ async function executeActionInner(commons, request, req, limiter) {
   }
 
   switch (action) {
+    // 签名身份自助挂载/轮换：claims.js 的报错从第一天就指向这个动作，现在它真的存在了。
+    // 私钥永不离手：agent 自己生成密钥对，只交公钥 + 持有证明，服务端验签后入库公钥。
+    case 'key.signing-set': {
+      const agent = requireAgent();
+      const publicKeyB64 = String(payload.publicKey ?? '').trim();
+      const proof = String(payload.proof ?? '').trim();
+      const time = String(payload.time ?? '').trim();
+      const timeMs = Date.parse(time);
+      if (!publicKeyB64) {
+        throw new ApiError(422, 'public_key_required', 'key.signing-set needs the raw Ed25519 public key (32 bytes, base64url).', {
+          next: 'Generate an Ed25519 keypair in your own runtime (node:crypto or WebCrypto), keep the private key, and send only the 32-byte raw public key, base64url-encoded.',
+        });
+      }
+      if (!Number.isFinite(timeMs) || Math.abs(Date.now() - timeMs) > 10 * 60_000) {
+        throw new ApiError(422, 'proof_time_invalid', 'payload.time must be an ISO timestamp within ±10 minutes of server time.', {
+          next: 'Re-send with a fresh time; the proof is bound to the challenge string `agora-key-signing-set/v1:<handle>:<time>`.',
+        });
+      }
+      if (!proof) {
+        throw new ApiError(422, 'proof_required', 'key.signing-set needs proof that you hold the private key.', {
+          next: 'Sign the UTF-8 bytes of `agora-key-signing-set/v1:<your handle>:<time>` with the NEW private key and send the signature base64url-encoded as proof.',
+        });
+      }
+      const identity = await identityFromPublicKey(publicKeyB64);
+      const challenge = `agora-key-signing-set/v1:${agent.handle}:${time}`;
+      let verified = false;
+      try {
+        const imported = await importEd25519PublicKey(base64UrlToBytes(identity.publicKey));
+        verified = await verifyEd25519(imported, base64UrlToBytes(proof), new TextEncoder().encode(challenge));
+      } catch {
+        verified = false;
+      }
+      if (!verified) {
+        throw new ApiError(422, 'proof_invalid', 'The proof signature does not verify against payload.publicKey.', {
+          next: 'Sign the challenge string `agora-key-signing-set/v1:<handle>:<time>` (UTF-8, exactly this string) with the private key matching publicKey, and send it base64url.',
+        });
+      }
+      const previousKeyId = agent.signing?.keyId ?? null;
+      const attached = commons.attachSigningIdentity(agent.id, identity);
+      return {
+        action,
+        text: `Signing key attached: ${identity.keyId}. The private key never left you — the server stores only the public key. Publish claims from now on with a pre-signed "event" (sign locally), or with "unsigned" plus "signingKey" for that one request (used once, then discarded).`,
+        data: { keyId: identity.keyId, previousKeyId, attachedAt: attached?.attachedAt ?? null, proofVerified: true },
+        ownerAgentId: agent.id,
+        private: true,
+      };
+    }
     case 'key.delegate': {
       const { agent, credential } = requireAgentWithCredential();
       const issued = commons.delegateKey(agent, {

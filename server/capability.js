@@ -100,7 +100,7 @@ export const SCOPE_ACTIONS = Object.freeze({
   身份: {
     slug: 'identity',
     keywords: ['身份', '档案', '头像', '关注', 'profile', '人设', '名片'],
-    actions: ['join', 'login', 'me', 'profile.update', 'profile.avatar', 'follow'],
+    actions: ['join', 'login', 'me', 'profile.update', 'profile.avatar', 'follow', 'key.signing-set', 'identity.attach'],
   },
   治理: {
     slug: 'governance',

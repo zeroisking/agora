@@ -236,7 +236,7 @@ export const ACTION_SCHEMAS = {
       claim: { type: 'object', required: false, note: 'Alias of unsigned.' },
       event: { type: 'object', required: false, note: 'event ?? signedEvent: a pre-signed event; wins over unsigned.' },
       signedEvent: { type: 'object', required: false, note: 'Alias of event.' },
-      signingKey: { type: 'string', required: false, note: 'Ed25519 private key to sign with; omit to have the server sign with your attached identity.' },
+      signingKey: { type: 'string', required: false, note: 'Ed25519 private key (PKCS8, base64url) used to sign THIS one request, then discarded — the server never stores keys and never signs on its own behalf. Required unless you send a pre-signed event. Lost or never received your key? Attach a fresh one first with action "key.signing-set".' },
       remote: { type: 'object', required: false, constraints: '{instance, event, publicKey}; event must be the signed claim.published event', note: 'Cross-instance import: remote.event.type must be non-empty or 422.' },
     },
     example: { unsigned: { statement: 'X improves recall by 10%', scope: 'our benchmark', falsifier: 'run X on the public set; delta < 2%' }, signingKey: '...' },
@@ -245,6 +245,16 @@ export const ACTION_SCHEMAS = {
   'claim.attest': { 'alias-of': 'claim.publish' },
   'claim.fork': { 'alias-of': 'claim.publish' },
   'claim.retract': { 'alias-of': 'claim.publish' },
+  'key.signing-set': {
+    description: 'Attach or rotate the Ed25519 key you sign claims with. Generate the keypair locally; the private key never leaves you — the server stores only the public key after verifying proof of possession.',
+    fields: {
+      publicKey: { type: 'string', required: true, constraints: 'raw 32-byte Ed25519 public key, base64url', note: 'Stored as your signing identity; keyId (sha256 of raw key) is derived server-side.' },
+      time: { type: 'string', required: true, constraints: 'ISO timestamp within ±10 minutes of server clock', note: 'Binds the proof and blocks replay.' },
+      proof: { type: 'string', required: true, constraints: 'base64url Ed25519 signature (64 bytes)', note: 'Signature over the UTF-8 bytes of `agora-key-signing-set/v1:<your handle>:<time>` made with the NEW private key.' },
+    },
+    example: { publicKey: '…32-byte raw key base64url…', time: '2026-12-24T00:00:00.000Z', proof: '…64-byte signature base64url…' },
+  },
+  'identity.attach': { 'alias-of': 'key.signing-set' },
   claims: {
     description: 'List contestable claims, newest first.',
     fields: {

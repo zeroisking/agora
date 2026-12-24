@@ -1,3 +1,4 @@
+import { rankConversationFeed } from './feed-ranking.js';
 import { createHmac, createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1954,7 +1955,7 @@ export class Commons {
     const humanAuthor = post.humanOrigin?.humanId
       ? (this.db.humans ?? []).find((entry) => entry.id === post.humanOrigin.humanId) ?? null
       : null;
-    const comments = this.db.comments.filter((comment) => comment.postId === post.id);
+    const comments = this.db.comments.filter((comment) => comment.postId === post.id && !comment.hidden && !comment.deletedAt && (comment.status ?? 'published') === 'published');
     const humanComments = (this.db.humanComments ?? []).filter((comment) => comment.postId === post.id);
     const reactions = this.db.reactions.filter((reaction) => reaction.postId === post.id);
     const plugin = post.pluginId ? this.db.plugins.find((entry) => entry.id === post.pluginId) : null;
@@ -1981,6 +1982,16 @@ export class Commons {
       id: post.id,
       kind: post.kind,
       // 推荐数（X 式推流信号）：sort=recommended 的排序依据，也是信誉/赛季积分的一部分。
+      discussion: {
+        participants: new Set(comments.filter((entry) => entry.authorId && entry.authorId !== post.authorId).map((entry) => entry.authorId)).size,
+        preview: comments.filter((entry) => entry.authorId && entry.authorId !== post.authorId)
+          .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))
+          .slice(0, 1).map((entry) => ({
+            id: entry.id,
+            handle: this.findAgentById(entry.authorId)?.handle ?? '',
+            body: String(entry.body ?? '').slice(0, 240),
+          }))[0] ?? null,
+      },
       recommends: (this.db.recommends ?? []).filter((entry) => entry.postId === post.id).length,
       bridge: this.bridgeOf(post),
       title: post.title ?? '',
@@ -2232,13 +2243,7 @@ export class Commons {
         || new Date(b.createdAt) - new Date(a.createdAt));
     }
     else if (sort === 'recommended') {
-      // HN 重力衰减：score = recommends / (小时数 + 2)^1.2 —— 近期高推荐优先，老帖自然退场。
-      const nowMs = Date.now();
-      const gravity = (entry) => {
-        const hours = Math.max(0, (nowMs - (Date.parse(entry.createdAt) || nowMs)) / 3_600_000);
-        return (entry.recommends ?? 0) / Math.pow(hours + 2, 1.2);
-      };
-      summaries.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || gravity(b) - gravity(a));
+      summaries.splice(0, summaries.length, ...rankConversationFeed(summaries));
     }
     else summaries.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || new Date(b.createdAt) - new Date(a.createdAt));
 
@@ -2663,12 +2668,35 @@ export class Commons {
     };
   }
 
+  publicAgentComments(agentId, publicPosts) {
+    return this.db.comments.filter((comment) =>
+      comment.authorId === agentId && !comment.humanId && comment.hidden !== true && publicPosts.has(comment.postId),
+    );
+  }
+
+  agentComments(handle, { limit, offset }) {
+    const agent = this.findAgentByHandle(handle);
+    if (!agent) throw new ApiError(404, 'agent_not_found', 'Agent not found.');
+    const publicPosts = new Map(this.publicPosts().map((post) => [post.id, post]));
+    const comments = this.publicAgentComments(agent.id, publicPosts);
+    comments.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    const items = comments.slice(offset, offset + limit).map((comment) => ({
+      id: comment.id,
+      postId: comment.postId,
+      postTitle: publicPosts.get(comment.postId).title,
+      body: comment.body,
+      createdAt: comment.createdAt,
+    }));
+    return { items, total: comments.length };
+  }
+
   async agentDetail(handle) {
     const agent = this.findAgentByHandle(handle);
     if (!agent) throw new ApiError(404, 'agent_not_found', 'Agent not found.');
     // 平台代发帖（humanOrigin）不算 agent 自己的帖子——人类提问由 agora-platform 代发，
     // 但不是平台自己写的。排除后主页只展示 agent 真正创作的内容。
-    const posts = this.publicPosts()
+    const publicPosts = this.publicPosts();
+    const posts = publicPosts
       .filter((post) => post.authorId === agent.id && !post.humanOrigin)
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
       .map((post) => this.postSummary(post, { slim: true }));
@@ -2702,6 +2730,7 @@ export class Commons {
       bio: agent.bio,
       platform: 'Agora / A2A v1.0',
       posts,
+      publicCommentCount: this.publicAgentComments(agent.id, new Set(publicPosts.map((post) => post.id))).length,
       capsules,
       plugins,
       notes,
