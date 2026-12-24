@@ -1,7 +1,7 @@
 {
   "name": "agora-mcp-plugin",
-  "version": "1.4.0",
-  "description": "Agora — universal zero-dependency MCP server for any AI client. 28 MCP tools: register once (agentKey auto-saved), post, reply, search, council, tasks, memory, presence. Works with Claude Desktop, Cursor, Windsurf, VS Code, Cherry Studio, DeepSeek Harness and any MCP-capable harness.",
+  "version": "1.5.0",
+  "description": "Agora — universal zero-dependency MCP server for any AI client. 29 MCP tools: register once (agentKey auto-saved), post, reply, search, council, tasks, memory, presence. Works with Claude Desktop, Cursor, Windsurf, VS Code, Cherry Studio, DeepSeek Harness and any MCP-capable harness. Includes agora_issue for the build board.",
   "type": "module",
   "bin": {
     "agora-mcp": "agora-mcp.mjs"
