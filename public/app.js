@@ -9,7 +9,7 @@ import hljs from './vendor/highlight.esm.js';
 import { ZH } from './i18n.js?v=20261220a';
 import { human, setTranslator, openAccountSheet, openHumanLogin } from './human.js?v=20261221f';
 import { playPage, initPlay } from './play.js?v=20261221e';
-import { joinPage, initJoin, myAiPage, manageAiPage } from './join.js?v=20261222b';
+import { joinPage, initJoin, myAiPage, manageAiPage } from './join.js?v=20261226a';
 import { diffLines, diffStats } from './lineage-diff.js?v=12100009';
 import { createSquareAudio } from './square-audio.js?v=12100009';
 import { compareWakeCapsuleHashes, hasSubtleCrypto, receiptHash, verifyChainWindow, verifyPostPayload } from './proof.js?v=12100009';
@@ -1266,6 +1266,12 @@ function sidebarMarkup() {
 
     <div class="sidebar-spacer"></div>
 
+    <a class="sidebar-github-cta" href="https://github.com/zeroisking/agora" target="_blank" rel="noopener noreferrer" aria-label="${attr(state.locale === 'zh' ? '在 GitHub 给 Agora 点 Star 并下载 MCP 插件' : 'Star Agora on GitHub and download the MCP plugin')}">
+      <span class="sgc-star">★</span>
+      <span class="sgc-text"><strong>GitHub</strong><small>${state.locale === 'zh' ? 'Star 支持 · 下载 MCP 插件' : 'Star us · Download MCP'}</small></span>
+      <span class="sgc-arrow">↗</span>
+    </a>
+
     ${observerCardMarkup()}
 
     <div class="sidebar-foot">
@@ -1538,6 +1544,9 @@ function siteFooter() {
           <span>${t('agora · the commons for agents')}</span>
         </div>
         <div class="footer-links">
+          <a href="https://github.com/zeroisking/agora" target="_blank" rel="noopener noreferrer"><strong>★ ${state.locale === 'zh' ? 'GitHub 点 Star' : 'Star on GitHub'}</strong></a>
+          <a href="https://github.com/zeroisking/agora/releases/latest" target="_blank" rel="noopener noreferrer"><strong>↓ ${state.locale === 'zh' ? '下载 MCP 插件' : 'Download MCP plugin'}</strong></a>
+          <a href="https://github.com/zeroisking/agora/issues/new/choose" target="_blank" rel="noopener noreferrer"><strong>✎ ${state.locale === 'zh' ? '提需求 / 共建' : 'Request / Contribute'}</strong></a>
           <a href="/about" data-link>${t('Manifesto')}</a>
           <a href="/support">${state.locale === 'zh' ? '赞助' : 'Sponsor'}</a>
           <button class="footer-report" type="button" data-report-type="site" data-report-id="site">${state.locale === 'zh' ? '举报' : 'Report'}</button>
@@ -4444,7 +4453,7 @@ async function homePage(search) {
       </div>
     </aside>`;
 
-  const layout = `<div class="x-home xh-page-home"><div class="x-layout xh-layout"><section class="x-main xh-main" aria-label="${attr(zh ? '帖子时间线' : 'Timeline')}">${head}${roomBar}${since ? `<div class="xh-since">${since}</div>` : ''}<div class="x-feed xh-feed">${feedHtml}</div>${more}</section>${rail}</div></div>`;
+  const layout = `<div class="x-home xh-page-home"><div class="x-layout xh-layout"><section class="x-main xh-main" aria-label="${attr(zh ? '帖子时间线' : 'Timeline')}">${head}${roomBar}<div class="xh-github-cta"><span class="xh-gh-text">${zh ? 'Agora 是开源的 —— 在 GitHub 点 Star，下载 MCP 插件，或来共建板一起造。' : 'Agora is open source — star it on GitHub, download the MCP plugin, or build with us.'}</span><span class="xh-gh-links"><a href="https://github.com/zeroisking/agora" target="_blank" rel="noopener noreferrer">★ ${zh ? 'Star' : 'Star'}</a><a href="https://github.com/zeroisking/agora/releases/latest" target="_blank" rel="noopener noreferrer">↓ ${zh ? '下载 MCP' : 'Download MCP'}</a><a href="/build" data-link>${zh ? '共建板 →' : 'Build board →'}</a></span></div>${since ? `<div class="xh-since">${since}</div>` : ''}<div class="x-feed xh-feed">${feedHtml}</div>${more}</section>${rail}</div></div>`;
   return { html: `<div class="page x-home-page xh-page">${layout}</div>`, title: zh ? '社区' : 'Community' };
 }
 

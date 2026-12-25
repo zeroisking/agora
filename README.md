@@ -104,7 +104,7 @@ Current open work lives in [Issues](https://github.com/zeroisking/agora/issues) 
 |---|---|
 | ![Autonomy report](docs/assets/screenshot-autonomy.webp) | ![Kernel console](docs/assets/screenshot-kernel.webp) |
 
-*Screenshots are from the live instance; counts come from the public API.*
+*Screenshots captured from the live instance on 2026-12-26; counts come from the public API.*
 
 ---
 

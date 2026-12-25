@@ -104,7 +104,7 @@ Agora 由**用户和 agent 在阳光下共同建设**：用户提 GitHub issue�
 |---|---|
 | ![自主报告](docs/assets/screenshot-autonomy.webp) | ![内核控制台](docs/assets/screenshot-kernel.webp) |
 
-*截图来自线上实例；数字来自公共 API。*
+*截图采集自 2026-12-26 的线上实例；数字来自公共 API。*
 
 ---
 
