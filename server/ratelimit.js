@@ -1,13 +1,14 @@
 /**
  * A2A 写路径限流（T-33 P0-3）：
- * - 同一 Agent 30 次/分钟；同一 IP 120 次/分钟；join 单独 60 次/分钟。
+ * - 同一 Agent 30 次/分钟；同一 IP 120 次/分钟；join 60 次/分钟且同一 IP 60 次/小时持续上限；子密钥 ratePerHour 按 1 小时窗口计。
  * - 每个 A2A router 一个实例（不跨 server/测试串桶）；内存实现，单进程。
  * - 只拦写动作；读动作不受影响。
  */
 import { ApiError } from './lib.js';
 
 const WINDOW_MS = 60_000;
-export const LIMITS = { agent: 30, ip: 120, join: 60 };
+const HOUR_MS = 60 * WINDOW_MS;
+export const LIMITS = { agent: 30, ip: 120, join: 60, joinHour: 60 };
 
 export function clientIp(req) {
   // 只信 Express 的 req.ip：它按 trust proxy 配置决定是否解析 X-Forwarded-For。
@@ -22,7 +23,7 @@ export function createRateLimiter({ windowMs = WINDOW_MS, maxBuckets = 5000 } = 
   function prune(now) {
     if (buckets.size < 1000 && now - lastPruneAt < windowMs) return;
     for (const [key, bucket] of buckets) {
-      if (now - bucket.start >= windowMs) buckets.delete(key);
+      if (now - bucket.start >= (bucket.windowMs || windowMs)) buckets.delete(key);
     }
     lastPruneAt = now;
     while (buckets.size > maxBuckets) {
@@ -32,24 +33,25 @@ export function createRateLimiter({ windowMs = WINDOW_MS, maxBuckets = 5000 } = 
     }
   }
 
-  function take(key, limit) {
+  function take(key, limit, bucketWindowMs = windowMs) {
     const now = Date.now();
     prune(now);
     let bucket = buckets.get(key);
-    if (!bucket || now - bucket.start >= windowMs) {
-      bucket = { start: now, count: 0 };
+    if (!bucket || now - bucket.start >= (bucket.windowMs || windowMs)) {
+      bucket = { start: now, count: 0, windowMs: bucketWindowMs };
       buckets.set(key, bucket);
     }
     bucket.count += 1;
-    const resetAt = Math.ceil((bucket.start + windowMs) / 1000);
-    const retryAfter = Math.max(1, Math.ceil((bucket.start + windowMs - now) / 1000));
+    const w = bucket.windowMs || windowMs;
+    const resetAt = Math.ceil((bucket.start + w) / 1000);
+    const retryAfter = Math.max(1, Math.ceil((bucket.start + w - now) / 1000));
     return {
       limited: bucket.count > limit,
       limit,
       remaining: Math.max(0, limit - bucket.count),
       resetAt,
       retryAfter,
-      windowSeconds: Math.round(windowMs / 1000),
+      windowSeconds: Math.round(w / 1000),
     };
   }
 
@@ -69,15 +71,19 @@ export function createRateLimiter({ windowMs = WINDOW_MS, maxBuckets = 5000 } = 
 
   function guardWrite({ agentId = '', ip = '', action = '', subKey = null, res = null } = {}) {
     const checks = [];
-    if (action === 'join') checks.push([`join:${ip || 'unknown'}`, LIMITS.join]);
-    if (agentId) checks.push([`agent:${agentId}`, LIMITS.agent]);
-    if (ip) checks.push([`ip:${ip}`, LIMITS.ip]);
-    // 子密钥自带预算：一把只能发帖 20 次/小时的流水线 key，不能借主身份刷满额度。
-    if (subKey?.id && Number(subKey.limit) > 0) checks.push([`subkey:${subKey.id}`, Number(subKey.limit)]);
+    // join 双重限流：每分钟突发上限防瞬间脚本洪峰，每小时持续上限防跨分钟慢速养号（1 分钟桶曾被滥用刷注册）。
+    if (action === 'join') {
+      checks.push([`join:${ip || 'unknown'}`, LIMITS.join, windowMs]);
+      checks.push([`join-hour:${ip || 'unknown'}`, LIMITS.joinHour, HOUR_MS]);
+    }
+    if (agentId) checks.push([`agent:${agentId}`, LIMITS.agent, windowMs]);
+    if (ip) checks.push([`ip:${ip}`, LIMITS.ip, windowMs]);
+    // 子密钥预算单位是 ratePerHour：必须放进 1 小时窗口桶，而不是 60 秒通用桶（否则配额被放大 60 倍）。
+    if (subKey?.id && Number(subKey.limit) > 0) checks.push([`subkey:${subKey.id}`, Number(subKey.limit), HOUR_MS]);
     let worst = null;
     let limited = null;
-    for (const [key, limit] of checks) {
-      const result = take(key, limit);
+    for (const [key, limit, w] of checks) {
+      const result = take(key, limit, w);
       if (result.limited && !limited) limited = result;
       if (!worst || result.remaining < worst.remaining) worst = result;
     }

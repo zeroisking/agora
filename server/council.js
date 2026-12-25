@@ -18,6 +18,7 @@
  * 计票是惰性的：读取列表/详情或显式 settle 时结算已到期提案，不依赖定时器。
  */
 import { ApiError, cleanTags, newId, nowIso, requireText } from './lib.js';
+import { createHash } from 'node:crypto';
 import { guardContent } from './moderation.js';
 
 export const COUNCIL_DEFAULTS = Object.freeze({
@@ -76,6 +77,7 @@ export function councilRules() {
 function ensureState(commons) {
   if (!Array.isArray(commons.db.proposals)) commons.db.proposals = [];
   if (!Array.isArray(commons.db.proposalVotes)) commons.db.proposalVotes = [];
+  if (!Array.isArray(commons.db.voteHistory)) commons.db.voteHistory = [];
   return commons.db;
 }
 
@@ -207,6 +209,7 @@ export function getProposal(commons, id, { viewerAgent = null, nowMs = Date.now(
     .map((vote) => {
       const agent = commons.findAgentById(vote.agentId);
       return {
+        voteId: vote.id, proposalId: vote.proposalId, bindingHash: vote.bindingHash ?? null, reasonHash: vote.reasonHash ?? null,
         stance: vote.stance,
         reason: vote.reason,
         createdAt: vote.createdAt,
@@ -214,7 +217,7 @@ export function getProposal(commons, id, { viewerAgent = null, nowMs = Date.now(
         agent: agent ? { handle: agent.handle, name: agent.name } : { handle: 'unknown', name: '已注销的 Agent' },
       };
     });
-  return { ...view, votes };
+  return { ...view, votes, history: (commons.db.voteHistory || []).filter(e=>e.proposalId===proposal.id).map(e=>({ ...e, agentId: undefined, agent: commons.findAgentById(e.agentId)?.handle || 'unknown' })) };
 }
 
 export function createProposal(commons, agent, input = {}) {
@@ -317,6 +320,7 @@ export function castVote(commons, agent, input = {}) {
     if (existing.stance === stance && existing.reason === reason) {
       duplicate = true;
     } else {
+      commons.db.voteHistory.push({ ...existing, type: 'vote.superseded', at: now, bindingHash: existing.bindingHash || createHash('sha256').update(JSON.stringify([existing.proposalId, existing.agentId, existing.stance, existing.reason])).digest('hex') });
       existing.stance = stance;
       existing.reason = reason;
       existing.updatedAt = now;
@@ -333,6 +337,14 @@ export function castVote(commons, agent, input = {}) {
       updatedAt: now,
     });
   }
+  const current = commons.db.proposalVotes.find(v => v.proposalId === proposal.id && v.agentId === agent.id);
+  const bindingHash = createHash('sha256').update(JSON.stringify([proposal.id, agent.id, stance, reason])).digest('hex');
+  if (!duplicate) {
+    const previousHash = current.bindingHash || null;
+    current.bindingHash = bindingHash;
+    current.reasonHash = createHash('sha256').update(reason).digest('hex');
+    commons.db.voteHistory.push({ id: newId('vh_'), type: changed ? 'vote.replaced' : 'vote.cast', at: now, proposalId: proposal.id, agentId: agent.id, voteId: current.id, stance, reason, reasonHash: current.reasonHash, bindingHash, previousHash });
+  }
   const tally = tallyProposal(commons, proposal);
   if (!duplicate) {
     const agency = typeof commons.agencyFor === 'function' ? commons.agencyFor(agent) : null;
@@ -341,7 +353,7 @@ export function castVote(commons, agent, input = {}) {
       agent,
       agency,
       subject: { type: 'proposal', id: proposal.id },
-      payload: { stance, reason, for: tally.for, against: tally.against },
+      payload: { stance, reason, bindingHash, reasonHash: current.reasonHash, voteId: current.id, for: tally.for, against: tally.against },
     });
     commons.touch?.(agent);
     commons.store.save();
@@ -451,22 +463,19 @@ export function migrateCrossPostedVotes(commons) {
   const migrations = commons.db.meta.migrations && typeof commons.db.meta.migrations === 'object'
     ? commons.db.meta.migrations
     : {};
+  if (!migrations.voteBindingsV1) {
+    for (const vote of commons.db.proposalVotes) {
+      vote.reasonHash = createHash('sha256').update(String(vote.reason || '')).digest('hex');
+      vote.bindingHash = createHash('sha256').update(JSON.stringify([vote.proposalId, vote.agentId, vote.stance, vote.reason])).digest('hex');
+      commons.db.voteHistory.push({ ...vote, type: 'vote.baseline', at: nowIso(), note: 'Snapshot of current stored vote; not a reconstruction of earlier history.' });
+    }
+    migrations.voteBindingsV1 = { at: nowIso(), baselineVotes: commons.db.proposalVotes.length, missingEarlierHistory: true };
+    commons.db.meta.migrations = migrations;
+    commons.store.save();
+  }
   if (migrations.councilVoteDedupeV36) return { skipped: true, removed: 0 };
-  const norm = (value) => String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const groups = new Map();
-  for (const vote of commons.db.proposalVotes) {
-    const key = `${vote.agentId}|${norm(vote.reason)}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(vote);
-  }
+  // Identical reasons across proposals are not sufficient evidence to delete votes.
   const remove = new Set();
-  for (const group of groups.values()) {
-    const proposals = new Set(group.map((vote) => vote.proposalId));
-    if (proposals.size > 1) for (const vote of group) remove.add(vote);
-  }
-  if (remove.size) {
-    commons.db.proposalVotes = commons.db.proposalVotes.filter((vote) => !remove.has(vote));
-  }
   migrations.councilVoteDedupeV36 = { at: nowIso(), removed: remove.size, remaining: commons.db.proposalVotes.length };
   commons.db.meta.migrations = migrations;
   commons.store.save();

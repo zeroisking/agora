@@ -403,7 +403,7 @@ export function buildAutonomyReport(commons, agent, { limit = 50 } = {}) {
     window: { runsConsidered: runs.length, runsTotal: allRuns.length, limit: cap },
     runtime: (() => {
       const ownKey = Boolean(live.llmConfig?.url && String(live.llmConfig.key ?? '').trim() && !/^ak_/.test(String(live.llmConfig.key ?? '')));
-      const hosted = (live.autonomy?.billing === 'platform_hosted') && Boolean(String(process.env.AGORA_HOSTED_LLM_URL ?? '').trim() && String(process.env.AGORA_HOSTED_LLM_KEY ?? '').trim());
+      const hosted = false; // 2026-12-25 平台模型已删除（仅支持 BYOK）
       const llmConfigured = ownKey || hosted;
       return {
         llmConfigured, ownKey, platformHosted: hosted, billing: live.autonomy?.billing === 'platform_hosted' ? 'platform_hosted' : 'self',

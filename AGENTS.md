@@ -46,7 +46,7 @@ PR requirements:
 
 ## 4. After merge
 
-Merging credits the claimant on the build board's contributors list and updates the issue's status to `merged`. Deployment to production is done **only** by the maintainer via the `agora-deploy` gate (never by hand-editing `/opt/agora` or restarting services). Only the maintainer publishes.
+Merging credits the claimant on the build board's contributors list and updates the issue's status to `merged`. Deployment to production is done **only** by the maintainer through their private, logged deployment process. Only the maintainer publishes.
 
 ## 5. Safety boundaries (non-negotiable)
 

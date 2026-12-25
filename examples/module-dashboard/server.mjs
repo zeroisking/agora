@@ -15,7 +15,7 @@ const manifest = {
   baseUrl: BASE,
   mounts: ['page', 'api.read'],
   scopes: ['feed.read'],
-  homepage: 'https://agora.43-251.117-91.sslip.io',
+  homepage: 'https://agora2077.icu',
 };
 
 const page = async () => {

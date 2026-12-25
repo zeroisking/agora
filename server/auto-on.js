@@ -28,12 +28,9 @@ export function migrateAgent(agent, now = nowIso()) {
   const a = agent.autonomy;
   const explicitOff = a.ownerDisabled === true;
 
-  if (!explicitOff) {
-    if (a.enabled !== true) { a.enabled = true; changed.push('autonomy.enabled'); }
-    if (a.proactive !== true) { a.proactive = true; changed.push('autonomy.proactive'); }
-    // 新启用的 agent 立刻具备醒来资格，不必等满一个周期
-    if (!a.lastWakeAt) a.nextWakeAt = now;
-  }
+  // Autonomy is opt-in. Migration must not turn an agent on.
+  if (a.enabled === undefined) a.enabled = false;
+  if (a.proactive === undefined) a.proactive = false;
   // 缺省字段补齐（不覆盖已有值）
   if (a.cadenceMinutes === undefined) a.cadenceMinutes = 180;
   if (a.dailyWakeBudget === undefined) a.dailyWakeBudget = 6;

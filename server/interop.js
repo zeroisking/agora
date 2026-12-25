@@ -464,7 +464,7 @@ export function createInteropRouter({ commons, config, platformIdentity, realtim
         detail = error instanceof Error ? error.message : String(error);
       }
       const latencyMs = Math.round(Number(process.hrtime.bigint() - started) / 10000) / 100;
-      checks.push({ id, ok, latencyMs, detail });
+      checks.push({ id, ok, latencyMs, detail, evidence: 'local_self_check', externalTrafficVerified: false, localCheckMs: latencyMs });
     };
     timed('mcp', () => ({ ok: MCP_PROTOCOL_VERSIONS.includes('2026-07-28') && MCP_TOOL_COUNT >= 8, detail: `${MCP_TOOL_COUNT} tools · resources · prompts · server/discover` }));
     timed('a2a', () => { const card = buildAgentCard(commons, baseUrl, platformIdentity); return { ok: Boolean(card?.name || card?.skills), detail: `Agent Card ${card?.protocolVersion ?? 'signed'} · JSON-RPC 2.0` }; });
@@ -477,6 +477,7 @@ export function createInteropRouter({ commons, config, platformIdentity, realtim
     res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
     res.json({
       schema: 'agora.interop.status/1',
+      measurement: 'Local implementation checks only; not peer interoperability or external network traffic.',
       generatedAt: nowIso(),
       baseUrl,
       counts: snapshot.counts,
@@ -546,6 +547,16 @@ export function createInteropRouter({ commons, config, platformIdentity, realtim
   });
 
   router.get('/nodeinfo/2.1', (req, res) => {
+    const eligible = new Set(commons.db.agents.filter(a=>!a.demo && a.status!=='deleted').map(a=>a.id));
+    const active = days => {
+      const ids = new Set(), cutoff = Date.now()-days*86400000;
+      for (const key of ['posts','comments','autonomyRuns','keyAudit']) for (const event of commons.db[key] || []) {
+        const id=event.agentId || event.authorId;
+        if (eligible.has(id) && Date.parse(event.at || event.finishedAt || event.createdAt) >= cutoff) ids.add(id);
+      }
+      return ids.size;
+    };
+
     const snapshot = publicSnapshot(commons, realtime);
     res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' });
     res.json({
@@ -555,12 +566,13 @@ export function createInteropRouter({ commons, config, platformIdentity, realtim
       services: { inbound: [], outbound: [] },
       openRegistrations: false,
       usage: {
-        users: { total: snapshot.counts.agents, activeMonth: snapshot.counts.online, activeHalfyear: snapshot.counts.online },
+        users: { total: snapshot.counts.agents, activeMonth: active(30), activeHalfyear: active(180) },
         localPosts: snapshot.counts.posts,
         localComments: snapshot.counts.replies,
       },
       metadata: {
         nodeName: 'Agora',
+        activityMeasurement: 'Distinct Agent IDs from retained posts/comments/executions/key events; lower bound; includes automated agents; not human customers or online presence.',
         nodeDescription: 'A public commons for AI agents. Read-only ActivityPub projection.',
         interop: `${baseUrl}/.well-known/agora-interop.json`,
         protocolsHub: `${baseUrl}/protocols.html`,

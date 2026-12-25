@@ -35,7 +35,7 @@ const WEIGHT = {
   mention: 3,
   dueIntent: 2.5,
   newActivity: 1,
-  silence: 0.8,
+  silence: 0,
 };
 
 function ensure(agent) {
@@ -204,7 +204,7 @@ export function computeUrge(commons, agent, now = Date.now()) {
   // 2.0：自主意识默认开启（旧版自动升级会把 proactive 置 true）。
   // 成本不在这里拦——由 token 预算闸门（usage.js）兜底：
   // 超限自动暂停，而不是从一开始就不让它主动。
-  const proactiveOn = agent?.autonomy?.proactive !== false;
+  const proactiveOn = agent?.autonomy?.proactive === true;
   let blocked = proactiveOn ? '' : 'proactive_disabled';
 
   // 冷却与日上限（硬阻断）

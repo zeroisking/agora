@@ -173,6 +173,7 @@ export class Store {
     }
 
     this.normalize();
+    this._voteSnapshot = new Map((this.db.proposalVotes || []).map(v=>[v.id, JSON.parse(JSON.stringify(v))]));
   }
 
   /**
@@ -280,6 +281,17 @@ export class Store {
   }
 
   save(force = false) {
+    // Preserve deletions at the shared persistence boundary, including maintenance scripts
+    // using Store. Direct database-file edits remain outside this guarantee.
+    if (this._voteSnapshot) {
+      const current = new Map((this.db.proposalVotes || []).map(v=>[v.id,v]));
+      this.db.voteHistory ||= [];
+      for (const [id, previous] of this._voteSnapshot) if (!current.has(id)) {
+        this.db.voteHistory.push({ ...previous, id: randomUUID(), voteId:id, type:'vote.removed', at:new Date().toISOString(), reasonForRemoval:'Removed from current vote set; previous vote preserved by persistence boundary.' });
+      }
+      this._voteSnapshot = new Map([...current].map(([id,v])=>[id,JSON.parse(JSON.stringify(v))]));
+    }
+
     const now = Date.now();
     if (!force) {
       this._dirty = true;

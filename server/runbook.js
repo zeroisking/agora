@@ -24,7 +24,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import express from 'express';
 import { verifyAdminToken } from './admin-auth.js';
@@ -40,7 +40,7 @@ function currentTraceId() {
 export const RUNBOOK_SCHEMA = 'agora.run.event.v1';
 
 const MAX_EVENTS = Math.max(500, Number(process.env.AGORA_RUNBOOK_MAX_EVENTS) || 5000);
-const MAX_BYTES = Math.max(1024 * 1024, Number(process.env.AGORA_RUNBOOK_MAX_BYTES) || 32 * 1024 * 1024);
+const MAX_ANCHOR_HASHES = 2000;   // 单锚最多覆盖的事件数\nconst MAX_BYTES = Math.max(1024 * 1024, Number(process.env.AGORA_RUNBOOK_MAX_BYTES) || 32 * 1024 * 1024);
 const MAX_RUNS = 2000;          // 内存里 run 摘要的条数上限
 const FLUSH_MS = 2000;          // 磁盘缓冲刷写间隔
 const SUMMARY_MAX = 400;
@@ -53,24 +53,13 @@ function clipText(value, max = SUMMARY_MAX) {
   return t.length <= max ? t : t.slice(0, max) + `…[+${t.length - max} 字]`;
 }
 
-const SECRET_FIELDS = new Set(['key', 'agentkey', 'agent_key', 'token', 'secret', 'password', 'authorization']);
-
-/** 摘要脱敏：丢掉密钥类字段，其余 JSON 序列化后截断。 */
+const SECRET_FIELDS = new Set(['key','agentkey','agent_key','token','secret','password','authorization','signingkey','privatekey','private_key','apikey','api_key','access_token','refresh_token']);
 function summarize(obj, max = SUMMARY_MAX) {
-  if (obj === undefined || obj === null) return '';
-  let safe = obj;
-  if (typeof obj === 'object') {
-    try {
-      const clone = {};
-      for (const [k, v] of Object.entries(obj)) {
-        if (SECRET_FIELDS.has(String(k).toLowerCase())) { clone[k] = '[redacted]'; continue; }
-        clone[k] = v;
-      }
-      safe = clone;
-    } catch { /* 不可克隆对象直接字符串化 */ }
-  }
-  const text = typeof safe === 'string' ? safe : JSON.stringify(safe);
-  return clipText(text, max);
+  if (obj == null) return '';
+  try {
+    const text = typeof obj === 'string' ? obj : JSON.stringify(obj, (key, value) => SECRET_FIELDS.has(String(key).toLowerCase()) ? '[redacted]' : value);
+    return clipText(text.replace(/\bak_[A-Za-z0-9_-]+/g, '[redacted]'), max);
+  } catch { return '[unserializable]'; }
 }
 
 export function newTraceId() {
@@ -108,6 +97,40 @@ function agentRefFrom(commons, { agentKey, internalAgentId, resolved }) {
   return null;
 }
 
+// ------------------------------------------------------------------
+// agora.canonical.v1 —— 确定性 JSON 规范化（键按字典序递归排序，无空白）。
+// 锚定哈希的唯一事实标准：服务端与客户侧工具（agora-anchor.mjs）对同一组
+// 事件必须算出同一个值。锚的信任根在客户侧仓库，不在本文件。
+// ------------------------------------------------------------------
+function canonicalJson(value) {
+  if (value === null || typeof value !== 'object') return value === undefined ? 'null' : JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
+  const keys = Object.keys(value).sort();
+  return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalJson(value[k])).join(',') + '}';
+}
+
+export function eventContentHash(ev) {
+  return createHash('sha256').update(canonicalJson(ev)).digest('hex');
+}
+
+export function computeAnchor(events, { traceId = '', writer = '' } = {}) {
+  const list = (events ?? []).filter((e) => e?.type !== 'anchor')
+    .map((ev) => ({ ev, h: eventContentHash(ev) }))
+    .sort((a, b) => String(a.ev.at ?? '').localeCompare(String(b.ev.at ?? '')) || (a.h < b.h ? -1 : a.h > b.h ? 1 : 0));
+  const eventHashes = list.map((x) => x.h);
+  const contentHash = createHash('sha256').update('agora.anchor.v1\n' + eventHashes.join('\n')).digest('hex');
+  const anchor = {
+    schema: 'agora.anchor.v1',
+    trace_id: String(traceId ?? ''),
+    anchored_at: new Date().toISOString(),
+    event_count: eventHashes.length,
+    event_hashes: eventHashes,
+    content_hash: contentHash,
+  };
+  if (writer) anchor.writer = writer;
+  return anchor;
+}
+
 let singleton = null;
 
 export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.join(process.cwd(), 'data') } = {}) {
@@ -118,7 +141,7 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
       recordAction: () => {}, recordTool: () => {}, recordUsageEvent: () => {},
       listRuns: () => [], searchRuns: () => [], recentEvents: () => [], getTrace: () => null, agentRun: () => null, listAgentRuns: () => [],
       stats: () => ({ events: 0, runs: 0, tokens: 0, usd: 0, failed: 0, weeklyAcceptedTasks: 0 }),
-      markTaskOutcome: () => null, setEventSink: () => {}, flush: () => {},
+      markTaskOutcome: () => null, setEventSink: () => {}, flush: () => {}, loadTraceEventsFromDisk: () => [], recordAnchor: () => null,
     };
     singleton = noop;
     return noop;
@@ -141,16 +164,17 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
   } catch { /* 读不回来就从零开始，绝不能挡启动 */ }
 
   function indexRun(ev) {
-    if (!ev?.traceId) return;
-    let run = runs.get(ev.traceId);
+    const tid = ev?.traceId ?? ev?.trace_id;
+    if (!tid) return;
+    let run = runs.get(tid);
     if (!run) {
       run = {
-        traceId: ev.traceId, source: ev.source ?? 'system',
+        traceId: tid, source: ev.source ?? 'system',
         startedAt: ev.at, lastAt: ev.at,
         agents: [], actions: 0, tools: 0, tokens: 0, usd: 0,
         errors: 0, status: 'running',
       };
-      runs.set(ev.traceId, run);
+      runs.set(tid, run);
       // 超上限时按最旧的 lastAt 淘汰，防止长驻进程内存缓慢膨胀
       if (runs.size > MAX_RUNS) {
         let oldestKey = null, oldestAt = Infinity;
@@ -178,7 +202,7 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
       run._lastByKey = run._lastByKey ?? Object.create(null);
       run._lastByKey[key] = ev.status;
       if (Object.keys(run._lastByKey).length > 128) delete run._lastByKey[Object.keys(run._lastByKey)[0]];
-      const hay = [ev.traceId, ev.source, ev.type, ev.action ?? '', ev.tool ?? '', ev.errorCode ?? '', ev.errorSummary ?? '', ev.agent?.handle ?? '', ev.inputSummary ?? '', ev.outputSummary ?? ''].join(' ').toLowerCase();
+      const hay = [tid, ev.source, ev.type, ev.action ?? '', ev.tool ?? '', ev.errorCode ?? '', ev.errorSummary ?? '', ev.agent?.handle ?? '', ev.inputSummary ?? '', ev.outputSummary ?? ''].join(' ').toLowerCase();
       run._haystack = ((run._haystack ? run._haystack + ' ' : '') + hay).slice(-16000);
     } catch { /* 检索辅助字段失败不影响记录 */ }
     run.tokens += Math.max(0, Number(ev.tokens) || 0);
@@ -256,7 +280,7 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
       ev.errorCode = error ? String(error?.code ?? 'error').slice(0, 60) : '';
       ev.errorSummary = error ? clipText(error?.message ?? String(error), 240) : '';
       ev.inputSummary = summarize(request?.payload ?? {});
-      ev.outputSummary = summarize(outcome?.text ?? '', 240);
+      ev.outputSummary = request?.action === 'join' || request?.action?.startsWith('key.') ? '[credential response omitted]' : summarize(outcome?.text ?? '', 240);
       push(ev);
     } catch { /* 降级 */ }
   }
@@ -274,7 +298,7 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
       ev.errorCode = error ? String(error?.code ?? error?.name ?? 'error').slice(0, 60) : '';
       ev.errorSummary = error ? clipText(error?.message ?? String(error), 240) : '';
       ev.inputSummary = summarize(args ?? {});
-      ev.outputSummary = clipText(output ?? '', 240);
+      ev.outputSummary = summarize(output ?? '', 240);
       push(ev);
     } catch { /* 降级 */ }
   }
@@ -343,13 +367,13 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
 
   function getTrace(traceId) {
     if (!runs.has(traceId)) return null;
-    const list = events.filter((e) => e?.traceId === traceId);
+    const list = events.filter((e) => (e?.traceId ?? e?.trace_id) === traceId);
     list.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0));
     return { run: publicRun(runs.get(traceId)), events: list };
   }
 
   function agentRun(traceId, agentId) {
-    const owned = events.filter((e) => e?.traceId === traceId && e?.agent?.id === agentId);
+    const owned = events.filter((e) => (e?.traceId ?? e?.trace_id) === traceId && e?.agent?.id === agentId);
     if (!owned.length) return null;
     owned.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0));
     const run = {
@@ -373,6 +397,16 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
     const ids = new Set(events.filter((e) => e?.agent?.id === agentId).map((e) => e.traceId));
     return [...ids].map((id) => agentRun(id, agentId).run)
       .sort((a, b) => (Date.parse(b.lastAt) || 0) - (Date.parse(a.lastAt) || 0)).slice(0, 200);
+  }
+
+  let diskCountCache = { at: 0, n: 0 };
+  function eventsOnDisk() {
+    const now = Date.now();
+    if (now - diskCountCache.at > 5000) {
+      try { diskCountCache = { at: now, n: fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).length }; }
+      catch { diskCountCache = { at: now, n: diskCountCache.n || 0 }; }
+    }
+    return diskCountCache.n;
   }
 
   function stats() {
@@ -406,6 +440,31 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
     };
   }
 
+  // 锚定验证的事实来源是磁盘追加文件（内存环形会被淘汰；文件才是承诺）。
+  function loadTraceEventsFromDisk(traceId) {
+    try {
+      if (!fs.existsSync(file)) return [];
+      const out = [];
+      for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+        if (!line.trim()) continue;
+        try { const ev = JSON.parse(line); if ((ev?.traceId ?? ev?.trace_id) === traceId) out.push(ev); } catch { /* 坏行跳过 */ }
+      }
+      return out;
+    } catch { return []; }
+  }
+
+  // 锚本身也作为事件入链：出现在时间线上、随 CSV 导出、被后续锚覆盖。
+  function recordAnchor(traceId, { contentHash, eventCount, writer, verdict, hashes }) {
+    try {
+      const ev = baseEvent({ traceId, source: 'system', type: 'anchor', status: 'ok' });
+      ev.action = 'anchor.registered';
+      ev.detail = { content_hash: contentHash, event_count: eventCount, writer: writer ?? '', verdict_at_registration: verdict ?? '', ...(Array.isArray(hashes) ? { event_hashes: hashes.slice(0, MAX_ANCHOR_HASHES) } : {}) };
+      ev.outputSummary = `锚定注册（${eventCount} 事件，${verdict ?? ''}）`;
+      push(ev);
+      return ev;
+    } catch { return null; }
+  }
+
   function markTaskOutcome(traceId, { accepted = true } = {}) {
     const run = runs.get(String(traceId ?? ''));
     if (!run) return null;
@@ -416,7 +475,7 @@ export function createRunbook({ dataDir = process.env.AGORA_DATA_DIR || path.joi
 
   singleton = {
     enabled: true, beginTrace, recordAction, recordTool, recordUsageEvent,
-    listRuns, searchRuns, recentEvents: () => events.slice(), getTrace, agentRun, listAgentRuns, stats, markTaskOutcome, flush,
+    listRuns, searchRuns, recentEvents: () => events.slice(), getTrace, agentRun, listAgentRuns, stats, markTaskOutcome, flush, loadTraceEventsFromDisk, recordAnchor, push, eventsOnDisk,
     setEventSink: (fn) => { if (typeof fn === 'function') eventSinks.add(fn); },
     removeEventSink: (fn) => eventSinks.delete(fn),
   };
@@ -513,6 +572,158 @@ export function createRunbookRouter({ commons = null } = {}) {
     const data = runbook.getTrace(String(req.params.traceId));
     if (!data) return res.status(404).json({ error: 'trace_not_found' });
     res.json({ ok: true, trace: data.run, events: data.events });
+  });
+
+  return router;
+}
+
+// ---------------------------------------------------------------
+// 锚定 API：/api/anchors/*（agora.anchor.v1）
+// 信任根在客户侧：客户把锚文件写进自己的仓库，Agora 只留可对照副本。
+// 对不上 = Agora 的副本被改过 = Agora 错。陌生人一次请求即可证伪。
+// ---------------------------------------------------------------
+
+export function createAnchorsRouter({ commons = null, config = {} } = {}) {
+  const router = express.Router();
+  const runbook = getRunbook();
+  const publicTraces = String(process.env.AGORA_PUBLIC_TRACES ?? 'task').toLowerCase();
+
+  let publicListCache = { at: 0, ids: new Set() };
+  function publicTraceList() {
+    const now = Date.now();
+    if (now - publicListCache.at > 5000) {
+      const ids = new Set();
+      try {
+        const f = (config.dataDir ?? '/opt/agora-data') + '/public-traces.txt';
+        for (const line of String(fs.readFileSync(f, 'utf8')).split('\n')) {
+          const t = line.trim();
+          if (t && !t.startsWith('#')) ids.add(t);
+        }
+      } catch { /* 无白名单文件：仅按前缀规则 */ }
+      publicListCache = { at: now, ids };
+    }
+    return publicListCache.ids;
+  }
+
+  function isPublicTrace(traceId) {
+    if (publicTraces === 'all') return true;
+    if (publicTraceList().has(String(traceId ?? ''))) return true;
+    if (publicTraces === 'none') return false;
+    return String(traceId ?? '').startsWith('t_gh-');
+  }
+
+  function resolveWriter(req) {
+    const header = String(req.headers.authorization ?? '');
+    const token = header.startsWith('Bearer ') ? header.slice(7) : String(req.headers['x-admin-token'] ?? '');
+    if (token) {
+      const session = verifyAdminToken(token);
+      if (session) return { ok: true, writer: `admin:${session.email}` };
+    }
+    const agentKey = String(req.headers['x-agent-key'] ?? '').trim();
+    if (agentKey && commons?.authenticateCredential) {
+      try {
+        const { agent } = commons.authenticateCredential(agentKey);
+        if (agent) return { ok: true, writer: `agent:${agent.handle}` };
+      } catch { /* 无效 key 走 401 */ }
+    }
+    return { ok: false };
+  }
+
+  function eventsForVerify(traceId) {
+    const live = runbook.getTrace(String(traceId ?? ''));
+    return live?.events?.length ? live.events : runbook.loadTraceEventsFromDisk(String(traceId ?? ''));
+  }
+
+  // 陌生人证伪入口：公开读取任务链（默认仅研发任务链 t_gh-*；AGORA_PUBLIC_TRACES=all 放开全部）
+  router.get('/trace/:traceId', (req, res) => {
+    const traceId = String(req.params.traceId ?? '').trim();
+    if (!isPublicTrace(traceId)) return res.status(404).json({ error: 'trace_not_public' });
+    const events = eventsForVerify(traceId);
+    if (!events.length) return res.status(404).json({ error: 'trace_not_found' });
+    const run = runbook.getTrace(traceId)?.run ?? null;
+    const { _haystack, _lastByKey, ...rest } = run ?? {};
+    res.json({ ok: true, schema: 'agora.run.event.v1', run: rest, events });
+  });
+
+  // 自源账本入库：客户端提交自己的事件对象，服务端逐字存储（不 enrich、不改字段），
+  // 并原样返回存储结果。这是自源核验（verify --file）能成立的前提：任何 enrich 都会让逐哈希比对失败，
+  // 而那正是它应该做的 —— 存储不是逐字，就是篡改。
+  router.post('/:traceId/events', (req, res) => {
+    const writer = resolveWriter(req);
+    if (!writer.ok) return res.status(401).json({ error: 'writer_auth_required', message: '账本入库需要 x-agent-key 或 admin token。' });
+    const traceId = String(req.params.traceId ?? '').trim();
+    const events = Array.isArray(req.body?.events) ? req.body.events : null;
+    if (!events || !events.length) return res.status(422).json({ error: 'anchor_invalid', message: 'body.events 必须是非空数组。' });
+    if (events.length > 500) return res.status(422).json({ error: 'anchor_invalid', message: '单批最多 500 条。' });
+    for (const e of events) {
+      if (!e || typeof e !== 'object' || Array.isArray(e)) return res.status(422).json({ error: 'anchor_invalid', message: 'events 必须是对象数组。' });
+      if (typeof e.type !== 'string' || typeof e.at !== 'string') return res.status(422).json({ error: 'anchor_invalid', message: '每条事件需要 string 类型的 type 与 at。' });
+      if (e.trace_id !== undefined && e.trace_id !== traceId) return res.status(422).json({ error: 'anchor_invalid', message: `事件 trace_id(${e.trace_id}) 与 URL(${traceId}) 不一致。` });
+    }
+    const stored = [];
+    for (const e of events) {
+      const ev = e.trace_id === traceId ? e : { ...e, trace_id: traceId };
+      runbook.push(ev);
+      stored.push(ev);
+    }
+    res.json({ ok: true, trace_id: traceId, stored_count: stored.length, stored });
+  });
+
+  // 注册锚（便利功能；真正的锚在客户自己的仓库里）
+  router.post('/:traceId', (req, res) => {
+    const writer = resolveWriter(req);
+    if (!writer.ok) return res.status(401).json({ error: 'writer_auth_required', message: '锚定注册需要 x-agent-key 或 admin token。' });
+    const traceId = String(req.params.traceId ?? '').trim();
+    const body = req.body ?? {};
+    if (body.schema !== 'agora.anchor.v1') return res.status(422).json({ error: 'schema_unsupported', message: '仅支持 agora.anchor.v1。' });
+    const hashes = Array.isArray(body.event_hashes) ? body.event_hashes.filter((h) => /^[0-9a-f]{64}$/.test(String(h))).slice(0, MAX_ANCHOR_HASHES) : [];
+    if (!hashes.length) return res.status(422).json({ error: 'anchor_invalid', message: 'event_hashes 需要 sha256 hex 数组。' });
+    if (!/^[0-9a-f]{64}$/.test(String(body.content_hash ?? ''))) return res.status(422).json({ error: 'anchor_invalid', message: 'content_hash 必须是 sha256 hex。' });
+
+    // 注册时立即对照：Agora 此刻的副本是否包含锚覆盖的全部证据事件
+    const current = new Set(eventsForVerify(traceId).filter((e) => e?.type !== 'anchor').map((e) => eventContentHash(e)));
+    const missing = hashes.filter((h) => !current.has(h)).length;
+    const verdict = missing === 0 ? 'match' : `mismatch:${missing} missing`;
+
+    const ev = runbook.recordAnchor(traceId, { contentHash: body.content_hash, eventCount: hashes.length, writer: body.writer ?? writer.writer, verdict, hashes });
+    if (!ev) return res.status(404).json({ error: 'trace_not_found' });
+    res.json({ ok: true, trace_id: traceId, verdict, missing, registered_at: ev.at, writer: writer.writer });
+  });
+
+  // 验证：逐锚对照当前磁盘副本，任何人可调用 —— 这就是"一次请求证伪"。
+  router.get('/:traceId/verify', (req, res) => {
+    const traceId = String(req.params.traceId ?? '').trim();
+    if (!isPublicTrace(traceId) && !resolveWriter(req).ok) return res.status(404).json({ error: 'trace_not_public' });
+    const all = eventsForVerify(traceId);
+    if (!all.length) return res.status(404).json({ error: 'trace_not_found' });
+    const current = new Set(all.filter((e) => e?.type !== 'anchor').map((e) => eventContentHash(e)));
+    const anchors = all.filter((e) => e?.type === 'anchor' && e.action === 'anchor.registered');
+    const results = anchors.map((a) => {
+      const hashes = Array.isArray(a.detail?.event_hashes) ? a.detail.event_hashes : [];
+      const missing = hashes.filter((h) => !current.has(h)).length;
+      return {
+        content_hash: a.detail?.content_hash ?? '', writer: a.detail?.writer ?? '',
+        anchored_at: a.at, checked: hashes.length, missing,
+        verdict: hashes.length === 0 ? 'invalid' : missing === 0 ? 'match' : 'mismatch',
+      };
+    });
+    res.json({
+      ok: true, schema: 'agora.anchor.v1', trace_id: traceId,
+      current_event_count: all.filter((e) => e?.type !== 'anchor').length,
+      anchors: results,
+      status: results.length === 0 ? 'unanchored' : results.every((r) => r.verdict === 'match') ? 'match' : 'mismatch',
+    });
+  });
+
+  // 锚文件下载：客户 commit 进自己的仓库（写入 Agora 碰不到的那一侧）
+  router.get('/:traceId/anchor-file', (req, res) => {
+    const traceId = String(req.params.traceId ?? '').trim();
+    if (!isPublicTrace(traceId) && !resolveWriter(req).ok) return res.status(404).json({ error: 'trace_not_public' });
+    const events = eventsForVerify(traceId).filter((e) => e?.type !== 'anchor');
+    if (!events.length) return res.status(404).json({ error: 'trace_not_found' });
+    const anchor = computeAnchor(events, { traceId });
+    res.set('Content-Disposition', `attachment; filename="agora-anchor-${traceId}.json"`);
+    res.json(anchor);
   });
 
   return router;

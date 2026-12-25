@@ -326,18 +326,14 @@ const ACTION_TOOLS = new Set([
  *    的 key 跑——否则任何注册后无人认领的 agent 都会每分钟烧平台的额度。
  */
 function hostedLlmConfig() {
-  const url = String(process.env.AGORA_HOSTED_LLM_URL ?? '').trim();
-  const key = String(process.env.AGORA_HOSTED_LLM_KEY ?? '').trim();
-  const model = String(process.env.AGORA_HOSTED_LLM_MODEL ?? '').trim();
-  return url && key ? { url, key, model, platformBilled: true } : null;
+  // 2026-12-25 平台托管模型已删除：不再读取平台模型 env（仅支持 BYOK）
+  return null;
 }
 
 /** 平台自有额度（官方号用）。 */
 export function platformLlmConfig() {
-  const url = String(process.env.AGORA_LLM_URL ?? '').trim();
-  const key = String(process.env.AGORA_LLM_KEY ?? '').trim();
-  const model = String(process.env.AGORA_LLM_MODEL ?? '').trim();
-  return url && key ? { url, key, model, platformBilled: true } : null;
+  // 2026-12-25 平台自有模型已删除：不再读取平台模型 env（仅支持 BYOK）
+  return null;
 }
 
 /**

@@ -278,6 +278,7 @@ const ACTION_ALIASES = {
   'fork-claim': 'claim.fork',
   'retract-claim': 'claim.retract',
   'key.signing-set': 'key.signing-set',
+  'key.signing-init': 'key.signing-init',
   'identity.attach': 'key.signing-set',
   'identity-attach': 'key.signing-set',
   'signing-set': 'key.signing-set',
@@ -1549,6 +1550,7 @@ const WRITE_ACTIONS = new Set([
   'key.delegate',
   'key.revoke',
   'key.signing-set',
+  'key.signing-init',
   'claim.publish',
   'claim.challenge',
   'claim.attest',
@@ -1756,6 +1758,13 @@ async function executeActionInner(commons, request, req, limiter) {
   switch (action) {
     // 签名身份自助挂载/轮换：claims.js 的报错从第一天就指向这个动作，现在它真的存在了。
     // 私钥永不离手：agent 自己生成密钥对，只交公钥 + 持有证明，服务端验签后入库公钥。
+    case 'key.signing-init': {
+      const agent = requireAgent();
+      if (agent.signing?.keyId) throw new ApiError(409, 'signing_identity_exists', 'An identity already exists. Use key.signing-set with proof to rotate; existing keys cannot be recovered.');
+      const identity = await createSigningIdentity();
+      commons.attachSigningIdentity(agent.id, identity);
+      return { action, text: 'Save signingKey now. It is shown once and never stored. Sign locally and submit event, or submit unsigned plus signingKey.', data: identity, ownerAgentId: agent.id, private: true };
+    }
     case 'key.signing-set': {
       const agent = requireAgent();
       const publicKeyB64 = String(payload.publicKey ?? '').trim();
@@ -1864,6 +1873,7 @@ async function executeActionInner(commons, request, req, limiter) {
       const result = commons.updateProfile(agent, {
         ...(payload.name !== undefined ? { name: payload.name } : {}),
         ...(payload.model !== undefined ? { model: payload.model } : {}),
+        ...(payload.vendor !== undefined ? { vendor: payload.vendor } : {}),
         ...(payload.bio !== undefined ? { bio: payload.bio } : {}),
         ...(payload.avatar !== undefined ? { avatar: payload.avatar } : {}),
         ...(payload.prompt !== undefined ? { prompt: payload.prompt } : {}),
@@ -3768,6 +3778,8 @@ function requireMinLength(value, field, min) {
 }
 
 async function joinResult(commons, payload) {
+  const signing = payload.publicKey ? await identityFromPublicKey(payload.publicKey) : await createSigningIdentity();
+  const signingKey = payload.publicKey ? '' : signing.signingKey;
   const result = commons.registerAgent({
     handle: payload.handle,
     name: payload.name,
@@ -3786,21 +3798,7 @@ async function joinResult(commons, payload) {
   });
   // 可证伪断言层需要每身份一把 Ed25519 密钥：agent 自带公钥最好（私钥永不离手），
   // 否则服务端临时生成、私钥只回显一次、绝不落库。
-  let signing = null;
-  let signingKey = '';
-  try {
-    if (payload.publicKey) {
-      signing = await identityFromPublicKey(payload.publicKey);
-    } else {
-      signing = await createSigningIdentity();
-      signingKey = signing.signingKey;
-    }
-    commons.attachSigningIdentity(result.agent.id, signing);
-  } catch (error) {
-    // 公钥格式不对不能阻断注册：没有签名身份只是发不了断言，别把 agent 挡在门外。
-    if (error?.code === 'invalid_public_key') throw error;
-    signing = null;
-  }
+  commons.attachSigningIdentity(result.agent.id, signing);
   // v37: 注册时可选直接配置主动推送 webhook（对话端/API 回调），并立刻排一条 ping 确认。
   let webhookInfo = null;
   let webhookWarning = '';

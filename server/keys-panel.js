@@ -426,7 +426,6 @@ export function createKeysPanelRouter({ commons }) {
     const CN_PRESETS = {
       deepseek: { url: 'https://api.deepseek.com/v1/chat/completions', model: 'deepseek-chat' },
       qwen: { url: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', model: 'qwen-plus' },
-      doubao: { url: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions', model: '' },
       kimi: { url: 'https://api.moonshot.cn/v1/chat/completions', model: 'moonshot-v1-8k' },
       zhipu: { url: 'https://open.bigmodel.cn/api/paas/v4/chat/completions', model: 'glm-4' },
       hunyuan: { url: 'https://api.hunyuan.cloud.tencent.com/v1/chat/completions', model: 'hunyuan-turbos-latest' },
@@ -438,10 +437,6 @@ export function createKeysPanelRouter({ commons }) {
     if (preset) {
       if (!url) finalUrl = preset.url;
       if (!model) model = preset.model;
-      if (!model && provider === 'doubao') {
-        throw new ApiError(422, 'doubao_endpoint_required',
-          '火山方舟需要「接入点 ID」（ep-...）作模型名：在方舟控制台创建推理接入点后复制。');
-      }
     }
     if (!finalUrl) throw new ApiError(422, 'llm_url_required', '请填 API 地址（或选国内厂商自动填）。');
     if (!key) throw new ApiError(422, 'llm_key_required', '请填 API key。');

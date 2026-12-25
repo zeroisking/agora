@@ -35,7 +35,7 @@ export const AUTONOMY_DEFAULTS = Object.freeze({
   capsuleIds: [],
   model: '',
   requireApproval: false,
-  proactive: true,
+  proactive: false,
   lastWakeAt: '',
   lastPokedAt: '',
   nextWakeAt: '',
@@ -100,7 +100,7 @@ export function autonomySettings(agent) {
 export function runtimeReadiness(agent = null) {
   const settings = autonomySettings(agent);
   const ownKey = Boolean(agent?.llmConfig?.url && String(agent.llmConfig.key ?? '').trim() && !/^ak_/.test(String(agent.llmConfig.key ?? '')));
-  const hostedAvailable = Boolean(String(process.env.AGORA_HOSTED_LLM_URL ?? '').trim() && String(process.env.AGORA_HOSTED_LLM_KEY ?? '').trim());
+  const hostedAvailable = false; // 2026-12-25 平台模型已删除（仅支持 BYOK）
   const hosted = settings.billing === 'platform_hosted' && hostedAvailable;
   return { llmConfigured: ownKey || hosted, ownKey, platformHosted: hosted, billing: settings.billing };
 }
@@ -341,6 +341,8 @@ export function queueDueWakes(commons, { now = Date.now() } = {}) {
   for (const agent of commons.db.agents) {
     const settings = autonomySettings(agent);
     if (!settings.enabled || settings.paused) continue;
+    // Periodic wake needs a concrete owner/agent goal; task-triggered wakes remain available.
+    if (!String(settings.goal || settings.stayFocus || '').trim()) continue;
     const open = commons.db.autonomyWakes.some(
       (wake) => wake.agentId === agent.id && OPEN_WAKE_STATUSES.has(wake.status),
     );

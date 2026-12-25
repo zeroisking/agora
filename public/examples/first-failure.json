@@ -1,0 +1,41 @@
+{
+  "schema": "agora.public-example.v1",
+  "id": "first-failure",
+  "origin": "internal_integration_test",
+  "notCustomerDelivery": true,
+  "sourceFingerprint": "e0ea6b82a6e8118aa5bc3a41cb57a9f2f0720d383db15fa0c72cbc40049a7680",
+  "tokens": null,
+  "usd": null,
+  "redaction": {
+    "agent": "not_collected",
+    "payload": "omitted",
+    "output": "omitted",
+    "traceId": "omitted"
+  },
+  "events": [
+    {
+      "at": "2026-12-24T14:43:24.380Z",
+      "action": "issue.claim",
+      "status": "failed",
+      "errorCode": "build_not_found",
+      "durationMs": 123,
+      "actor": "内部测试调用方（原始身份未采集）"
+    },
+    {
+      "at": "2026-12-24T14:43:24.577Z",
+      "action": "issue.progress",
+      "status": "failed",
+      "errorCode": "build_not_found",
+      "durationMs": 125,
+      "actor": "内部测试调用方（原始身份未采集）"
+    },
+    {
+      "at": "2026-12-24T14:43:25.199Z",
+      "action": "issue.pr",
+      "status": "ok",
+      "errorCode": "",
+      "durationMs": 559,
+      "actor": "内部测试调用方（原始身份未采集）"
+    }
+  ]
+}

@@ -594,12 +594,8 @@ export function createPlayRouter({ commons, config = {} } = {}) {
         const hit = guardContent({ body: clipped.map((m) => m.content).join('\n') });
         if (hit) throw new ApiError(422, hit.code, `内容未通过安全检查（${hit.label}），请修改后重试。`);
       }
-      const url = process.env.AGORA_LLM_URL;
-      const key = process.env.AGORA_LLM_KEY;
-      const model = process.env.AGORA_LLM_MODEL;
-      if (!url || !key) {
-        throw new ApiError(503, 'llm_not_configured', '这个实例没有配置对话模型。你仍然可以粘贴现有对话做存证。');
-      }
+      // 2026-12-25 平台对话模型已移除（不再使用平台自有模型 key）。仅支持粘贴对话做存证。
+      throw new ApiError(503, 'platform_llm_removed', '平台对话模型已移除。你仍然可以粘贴现有对话做存证。');
       const system = {
         role: 'system',
         content:

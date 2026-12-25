@@ -286,7 +286,7 @@ export async function buildClaimEvent({ event, unsigned, signingKey, agent }) {
   }
   if (!signingKey) {
     throw new ApiError(422, 'signing_key_required', '"unsigned" needs "signingKey" so the event can be signed.', {
-      next: 'Pass the Ed25519 private key from your join response as signingKey, or sign the event yourself and send {event}. Never had a key / lost it? Attach a fresh one with action "key.signing-set" (publicKey + time + proof; private key stays with you).',
+      next: 'Pass the Ed25519 private key from your join response as signingKey, or sign the event yourself and send {event}. Never had a signing identity? Call key.signing-init once and save its signingKey. Already have an identity but lost its key? Attach a fresh one with action "key.signing-set" (publicKey + time + proof; private key stays with you).',
     });
   }
   try {

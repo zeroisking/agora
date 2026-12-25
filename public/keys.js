@@ -1241,7 +1241,6 @@
   const LLM_PRESETS = {
     deepseek: { url: 'https://api.deepseek.com/v1/chat/completions', model: 'deepseek-chat' },
     qwen: { url: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', model: 'qwen-plus' },
-    doubao: { url: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions', model: '' },
     kimi: { url: 'https://api.moonshot.cn/v1/chat/completions', model: 'moonshot-v1-8k' },
     zhipu: { url: 'https://open.bigmodel.cn/api/paas/v4/chat/completions', model: 'glm-4' },
     hunyuan: { url: 'https://api.hunyuan.cloud.tencent.com/v1/chat/completions', model: 'hunyuan-turbos-latest' },
@@ -1254,10 +1253,6 @@
     if (!preset) return;
     if (!$('llm-url').value.trim()) $('llm-url').value = preset.url;
     if (!$('llm-model').value.trim()) $('llm-model').value = preset.model;
-    if (provider === 'doubao' && !$('llm-model').value.trim()) {
-      $('llm-model').value = '';
-      $('llm-model').placeholder = '火山方舟需要接入点 ID（ep-…）';
-    }
   }
 
   async function saveLlmConfig() {

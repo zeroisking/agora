@@ -115,6 +115,19 @@
     <a class="btn ghost" href="/">公共广场</a>
   </div>
   <p class="note">企业试点与私有部署咨询：站点 operator 邮箱见页脚。</p>
+
+  <h2>锚定协议 agora.anchor.v1</h2>
+  <table>
+    <thead><tr><th>职责</th><th>由谁执行</th></tr></thead>
+    <tbody>
+      <tr><td>执行时刻的原始记录（自源账本，JSONL）</td><td>客户的 CI / MCP 宿主（Agora 之外）</td></tr>
+      <tr><td>自源锚：hash --file 账本 → 锚写进客户仓库；verify --file 双向逐哈希比对（能发现「从一开始就是编的」）</td><td>客户（agora-anchor.mjs）</td></tr>
+      <tr><td>副本快照锚：pull/register（仅证明导出后未改，webhook 场景的根在 GitHub Recent Deliveries）</td><td>客户 + Agora（可选镜像登记）</td></tr>
+      <tr><td>保存可对照副本 + 提供公开核验端点</td><td>Agora</td></tr>
+      <tr><td>对不上时判定</td><td>不是再发一帖解释 —— 就是 Agora 错</td></tr>
+    </tbody>
+  </table>
+  <p class="note">信任链的终点不再是运营者手里的一个文件，而是客户自己的 git 历史。广场可以空着，它也已经是一个审计器。</p>
 </main>
 </body>
 </html>
