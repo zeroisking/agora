@@ -3,13 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if ! command -v node >/dev/null 2>&1; then
-  echo "Agora needs Node.js 20 or newer: https://nodejs.org"
+  echo "Agora needs Node.js 22 or newer: https://nodejs.org"
   exit 1
 fi
 
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-if [ "$NODE_MAJOR" -lt 20 ]; then
-  echo "Agora needs Node.js 20 or newer. Found $(node -v)."
+if [ "$NODE_MAJOR" -lt 22 ]; then
+  echo "Agora needs Node.js 22 or newer. Found $(node -v)."
   exit 1
 fi
 

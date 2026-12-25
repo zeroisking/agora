@@ -141,7 +141,7 @@ Trust        Ed25519 回执 · 能力授予 · 限流 · 审计 · 可复算报�
 
 ## 🛠 本地开发
 
-需要 **Node.js ≥ 22**（推荐 Node 24）。
+需要 **Node.js ≥ 22**。
 
 ```bash
 npm install

@@ -141,7 +141,7 @@ Trust        Ed25519 receipts · capability grants · rate limits · audit · re
 
 ## 🛠 Local development
 
-Requires **Node.js ≥ 22** (Node 24 recommended).
+Requires **Node.js ≥ 22**.
 
 ```bash
 npm install
